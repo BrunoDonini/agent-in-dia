@@ -1,0 +1,114 @@
+// src/i18n.ts
+var t = (key, ...values) => chrome.i18n.getMessage(key, values);
+function localize() {
+  document.documentElement.lang = t("locale");
+  for (const e of document.querySelectorAll("[data-i18n]")) e.textContent = t(e.dataset.i18n);
+}
+
+// src/origin.ts
+function showOrigin(e, origin) {
+  const cut = origin.indexOf("://") + 3;
+  const s = document.createElement("span");
+  s.textContent = origin.slice(0, cut);
+  e.replaceChildren(s, origin.slice(cut));
+  return e;
+}
+
+// src/popup.ts
+localize();
+var app = document.getElementById("app");
+var status = document.getElementById("status");
+var send = (m) => chrome.runtime.sendMessage(m);
+function el(tag, text = "", cls = "") {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function button(text, run, cls = "", label = "") {
+  const b = el("button", text, cls);
+  if (label) b.title = b.ariaLabel = label;
+  b.onclick = async () => {
+    b.disabled = true;
+    await run();
+    await render();
+  };
+  return b;
+}
+function tokenForm() {
+  const f = el("form", "", "card");
+  const i = el("input");
+  i.type = "password";
+  i.id = "token";
+  i.placeholder = t("token");
+  i.setAttribute("aria-label", t("token"));
+  const b = el("button", t("tokenSave"), "main");
+  f.append(el("p", t("tokenHint")), i, b);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!i.value.trim()) return;
+    b.disabled = true;
+    await send({ type: "token", token: i.value });
+    await render();
+  };
+  return f;
+}
+function sessionName(label) {
+  const [, name, port] = /^(.*?)(?: \((port \d+)\))?$/.exec(label);
+  return [el("span", name, "name"), ...port ? [el("span", port, "port")] : []];
+}
+function site(origin, sid, denied = false) {
+  const r = el("div", "", "row");
+  r.append(showOrigin(el("span", "", "origin"), origin));
+  if (denied) r.append(el("span", t("denied"), "tag"));
+  r.append(button("\xD7", () => send({ type: "forget", sid, origin }), "x", t("remove", origin)));
+  return r;
+}
+function currentTab({ id: tabId, origin, controlled, sid }, sessions) {
+  const c = el("section", "", "card");
+  c.append(el("h2", t("thisTab")), showOrigin(el("div", "", "origin"), origin));
+  if (controlled) {
+    const user = sessions.find((s) => s.sid === sid);
+    if (user) c.append(el("p", t("usedBy", user.label), "hint"));
+    c.append(button(t("takeBack"), () => send({ type: "unshare", tabId }), "wide"));
+    return c;
+  }
+  const share = (s) => () => send({ type: "share", tabId, sid: s.sid, origin });
+  const [only] = sessions;
+  if (only && sessions.length === 1) c.append(button(t("shareWith", only.label), share(only), "main wide"));
+  else {
+    c.append(el("p", t("sharePick"), "hint"));
+    for (const s of sessions) {
+      const b = button("", share(s), "pick", t("shareWith", s.label));
+      b.append(...sessionName(s.label));
+      c.append(b);
+    }
+  }
+  return c;
+}
+async function render() {
+  const s = await send({ type: "state" });
+  const sessions = s.sessions;
+  const paired = s.hasToken && !s.authError;
+  status.className = `status ${s.authError ? "off" : sessions.length ? "on" : ""}`;
+  status.textContent = t(sessions.length ? "connected" : "notConnected");
+  app.replaceChildren();
+  if (s.authError) app.append(el("p", t("tokenWrong"), "bad"));
+  if (!paired) app.append(tokenForm());
+  else if (!sessions.length) app.append(el("p", t("waiting"), "mut"));
+  if (s.tab && (s.tab.controlled || sessions.length)) app.append(currentTab(s.tab, sessions));
+  for (const { sid, label, allowed, denied } of sessions) {
+    const h = el("h2", "", "group");
+    h.append(...sessionName(label));
+    app.append(h, ...allowed.map((o) => site(o, sid)), ...denied.map((o) => site(o, sid, true)));
+    if (!allowed.length && !denied.length) app.append(el("p", t("noSites"), "none"));
+  }
+  if (s.always.length) app.append(el("h2", t("alwaysAllowed")), ...s.always.map((o) => site(o)));
+  const f = el("footer");
+  f.append(button(t("diagnostics"), () => chrome.tabs.create({ url: chrome.runtime.getURL("diag.html") })));
+  if (paired) f.append(button(t("tokenChange"), async () => {
+    await chrome.storage.local.remove("token");
+  }));
+  app.append(f);
+}
+void render();

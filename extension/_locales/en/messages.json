@@ -1,0 +1,107 @@
+{
+  "locale": {
+    "message": "en"
+  },
+  "extDescription": {
+    "message": "Lets Claude use tabs in Dia, with your approval for every site."
+  },
+  "token": {
+    "message": "Token"
+  },
+  "tokenHint": {
+    "message": "Paste the server token (see the README)."
+  },
+  "tokenSave": {
+    "message": "Save token"
+  },
+  "tokenChange": {
+    "message": "Change token"
+  },
+  "tokenWrong": {
+    "message": "The token does not match the server's."
+  },
+  "connected": {
+    "message": "Connected"
+  },
+  "notConnected": {
+    "message": "Not connected"
+  },
+  "waiting": {
+    "message": "Waiting for a Claude session."
+  },
+  "thisTab": {
+    "message": "This tab"
+  },
+  "shareWith": {
+    "message": "Share with $1"
+  },
+  "sharePick": {
+    "message": "Share it with a session"
+  },
+  "takeBack": {
+    "message": "Take back"
+  },
+  "usedBy": {
+    "message": "In use by $1"
+  },
+  "alwaysAllowed": {
+    "message": "Always allowed, in every session"
+  },
+  "noSites": {
+    "message": "No sites approved yet"
+  },
+  "denied": {
+    "message": "Denied"
+  },
+  "remove": {
+    "message": "Remove $1"
+  },
+  "diagnostics": {
+    "message": "Diagnostics"
+  },
+  "requestTitle": {
+    "message": "Access request"
+  },
+  "requestHeading": {
+    "message": "Claude wants to use this site"
+  },
+  "requestText": {
+    "message": "It will be able to read pages, click and type as you, in the accounts you are signed in to."
+  },
+  "requestSession": {
+    "message": "Session: $1"
+  },
+  "allowSession": {
+    "message": "Allow for this session"
+  },
+  "allowAlways": {
+    "message": "Always allow, in every session"
+  },
+  "deny": {
+    "message": "Deny"
+  },
+  "diagTitle": {
+    "message": "Agent in Dia diagnostics"
+  },
+  "diagHeading": {
+    "message": "API diagnostics"
+  },
+  "diagText": {
+    "message": "Tries the browser APIs on temporary example.com tabs, then closes them. Takes about a minute."
+  },
+  "diagRun": {
+    "message": "Run"
+  },
+  "diagCopy": {
+    "message": "Copy result"
+  },
+  "diagCopied": {
+    "message": "Copied"
+  },
+  "diagResult": {
+    "message": "Result"
+  },
+  "diagNotRun": {
+    "message": "Not run yet"
+  }
+}

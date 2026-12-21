@@ -1,0 +1,107 @@
+{
+  "locale": {
+    "message": "it"
+  },
+  "extDescription": {
+    "message": "Permette a Claude di usare le schede di Dia, con la tua approvazione per ogni sito."
+  },
+  "token": {
+    "message": "Token"
+  },
+  "tokenHint": {
+    "message": "Incolla il token del server (vedi il README)."
+  },
+  "tokenSave": {
+    "message": "Salva token"
+  },
+  "tokenChange": {
+    "message": "Cambia token"
+  },
+  "tokenWrong": {
+    "message": "Il token non corrisponde a quello del server."
+  },
+  "connected": {
+    "message": "Collegato"
+  },
+  "notConnected": {
+    "message": "Non collegato"
+  },
+  "waiting": {
+    "message": "In attesa di una sessione di Claude."
+  },
+  "thisTab": {
+    "message": "Questa scheda"
+  },
+  "shareWith": {
+    "message": "Condividi con $1"
+  },
+  "sharePick": {
+    "message": "Condividila con una sessione"
+  },
+  "takeBack": {
+    "message": "Riprendi"
+  },
+  "usedBy": {
+    "message": "In uso da $1"
+  },
+  "alwaysAllowed": {
+    "message": "Sempre consentiti, in ogni sessione"
+  },
+  "noSites": {
+    "message": "Ancora nessun sito approvato"
+  },
+  "denied": {
+    "message": "Negato"
+  },
+  "remove": {
+    "message": "Rimuovi $1"
+  },
+  "diagnostics": {
+    "message": "Diagnostica"
+  },
+  "requestTitle": {
+    "message": "Richiesta di accesso"
+  },
+  "requestHeading": {
+    "message": "Claude vuole usare questo sito"
+  },
+  "requestText": {
+    "message": "Potrà leggere le pagine, fare clic e scrivere al posto tuo, negli account a cui hai effettuato l'accesso."
+  },
+  "requestSession": {
+    "message": "Sessione: $1"
+  },
+  "allowSession": {
+    "message": "Consenti per questa sessione"
+  },
+  "allowAlways": {
+    "message": "Consenti sempre, in ogni sessione"
+  },
+  "deny": {
+    "message": "Nega"
+  },
+  "diagTitle": {
+    "message": "Diagnostica di Agent in Dia"
+  },
+  "diagHeading": {
+    "message": "Diagnostica delle API"
+  },
+  "diagText": {
+    "message": "Prova le API del browser su schede temporanee di example.com, poi le chiude. Dura circa un minuto."
+  },
+  "diagRun": {
+    "message": "Avvia"
+  },
+  "diagCopy": {
+    "message": "Copia risultato"
+  },
+  "diagCopied": {
+    "message": "Copiato"
+  },
+  "diagResult": {
+    "message": "Risultato"
+  },
+  "diagNotRun": {
+    "message": "Non ancora avviata"
+  }
+}

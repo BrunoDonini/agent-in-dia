@@ -1,0 +1,10 @@
+{
+  "name": "agent-in-dia",
+  "displayName": "Agent in Dia",
+  "version": "0.1.0",
+  "description": "Bring your own agent to the Dia browser, with your approval for every site",
+  "author": { "name": "Bruno Donini", "url": "https://github.com/BrunoDonini" },
+  "repository": "https://github.com/BrunoDonini/agent-in-dia",
+  "license": "MIT",
+  "keywords": ["browser", "dia", "automation", "mcp"]
+}

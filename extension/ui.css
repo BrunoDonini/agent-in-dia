@@ -1,0 +1,40 @@
+:root{color-scheme:light dark;--fg:light-dark(#15173d,#f3f3fa);--mut:light-dark(#5d5f7c,#a9abc8);--bg:light-dark(#fff,#15162a);--card:light-dark(#f3f3f9,#20223c);--hover:light-dark(#e6e7f2,#2b2e50);--line:light-dark(#dfe0ec,#33365a);--main:light-dark(#15173d,#ffd21a);--on-main:light-dark(#fff,#15173d);--ok:light-dark(#1b8a4b,#4ccb82);--wait:light-dark(#a86a00,#ffd21a);--bad:light-dark(#b3261e,#ff9d94);--focus:light-dark(#4b50c8,#a9afff)}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;padding:16px;width:360px;font:14px/1.45 system-ui,sans-serif;color:var(--fg)}
+body.page{width:auto;max-width:640px;margin:10vh auto;padding:24px}
+/* The popup page also opens in a tab, after the installation. */
+@media(min-width:600px){body:not(.page){margin:10vh auto}}
+h1{font-size:16px;line-height:1.3;margin:0}.page h1{font-size:26px;letter-spacing:-.01em;margin:0 0 16px}
+h2{font-size:13px;margin:20px 0 6px;font-weight:600}
+p{margin:0 0 12px}.mut{color:var(--mut)}
+header{display:flex;align-items:center;gap:10px;margin-bottom:16px}header img{width:32px;height:32px}
+.page>img{width:56px;height:56px;margin-bottom:20px}
+.status{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--mut)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wait)}.status.on::before{background:var(--ok)}.status.off::before{background:var(--bad)}
+.card{background:var(--card);border-radius:12px;padding:14px}.card h2{margin:0 0 2px;color:var(--mut)}
+.bad{color:var(--bad);margin-bottom:10px}
+button{font:inherit;font-weight:500;padding:8px 14px;border:0;border-radius:9px;background:var(--card);color:var(--fg);cursor:pointer}
+button:hover{background:var(--hover)}
+.card button{background:var(--bg)}.card button:hover{background:var(--hover)}
+button.main,.card button.main{background:var(--main);color:var(--on-main);font-weight:600}button.main:hover{opacity:.88}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input{font:inherit;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);margin-bottom:10px}
+.origin{overflow-wrap:anywhere}.origin span{color:var(--mut);font-weight:400}
+.card .origin{font-size:17px;font-weight:600;line-height:1.35}
+.page .origin{font-size:22px;font-weight:600;background:var(--card);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card .wide{display:block;width:100%;margin-top:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .pick{display:flex;align-items:baseline;gap:6px;width:100%;margin-top:6px;text-align:left}
+.card .pick::after{content:"+";margin-left:auto;font-size:17px;line-height:1;color:var(--mut)}
+.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.port{flex:none;font-size:12px;font-weight:400;color:var(--mut)}
+.card .hint{margin:12px 0 0;font-size:13px;color:var(--mut)}
+.group{display:flex;align-items:baseline;gap:6px}
+.none{margin:0;font-size:13px;color:var(--mut)}
+.row{display:flex;align-items:center;gap:8px;min-height:34px;border-top:1px solid var(--line)}
+.row .origin{flex:1}
+.tag{flex:none;font-size:12px;color:var(--bad)}
+.x{flex:none;width:28px;height:28px;padding:0;border-radius:7px;background:none;color:var(--mut);font-size:18px;line-height:1}.x:hover{color:var(--fg)}
+footer{display:flex;gap:4px;margin:20px -10px -8px}footer button{padding:6px 10px;background:none;font-size:13px;font-weight:400;color:var(--mut)}footer button:hover{color:var(--fg)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+pre{font:12px/1.5 ui-monospace,monospace;background:var(--card);border-radius:12px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}

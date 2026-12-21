@@ -1,0 +1,12 @@
+{
+  "name": "agent-in-dia",
+  "owner": { "name": "Bruno Donini" },
+  "description": "Agent in Dia: bring your own agent to the Dia browser",
+  "plugins": [
+    {
+      "name": "agent-in-dia",
+      "source": "./plugin",
+      "description": "Bring your own agent to the Dia browser, with your approval for every site"
+    }
+  ]
+}
