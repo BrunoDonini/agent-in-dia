@@ -55,3 +55,25 @@ jobs:
           CHROMIUM="$(node -p 'require("playwright-core").chromium.executablePath()')"
           export CHROMIUM
           xvfb-run -a npm run "$SUITE"
+
+  # Installs the plugin as a user would. No account is needed: Claude Code only starts the server and checks that it answers.
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code@2.1.352
+      - run: claude plugin validate .
+      - run: claude plugin marketplace add "$GITHUB_WORKSPACE"
+      - run: claude plugin install agent-in-dia@agent-in-dia
+      - name: Check that the server of the plugin connects
+        run: |
+          claude mcp list | tee servers.txt
+          grep -F "plugin:agent-in-dia:dia" servers.txt | grep -F "Connected"
