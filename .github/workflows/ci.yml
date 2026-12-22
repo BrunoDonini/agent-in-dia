@@ -73,6 +73,11 @@ jobs:
       - run: claude plugin validate .
       - run: claude plugin marketplace add "$GITHUB_WORKSPACE"
       - run: claude plugin install agent-in-dia@agent-in-dia
+      # Claude Code starts no server in a folder nobody has trusted, and here nobody can answer its question.
+      - name: Trust the checkout
+        run: |
+          jq --arg dir "$GITHUB_WORKSPACE" '.projects[$dir].hasTrustDialogAccepted = true' ~/.claude.json > "$RUNNER_TEMP/claude.json"
+          mv "$RUNNER_TEMP/claude.json" ~/.claude.json
       - name: Check that the server of the plugin connects
         run: |
           claude mcp list | tee servers.txt
