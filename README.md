@@ -132,6 +132,7 @@ The Code tab of the app reads Claude Code's settings, so step 4 covers it.
 
 - **"The extension is not connected":** check that Dia is open and that the token is in the popup. After a session starts, connecting can take up to 30 seconds.
 - **"Not allowed by enterprise policy":** your organization restricts MCP servers or plugins. Ask your administrator.
+- **The plugin is installed, but its server is missing from `claude mcp list`:** the same kind of policy can hide it without a message. Ask your administrator, or use step 4 if the policy allows a server named `dia`.
 - **Anything else:** in the popup choose **Diagnostics**, then **Run**. It takes about a minute. Attach the report to your [issue](https://github.com/BrunoDonini/agent-in-dia/issues).
 
 </details>
