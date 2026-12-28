@@ -147,12 +147,18 @@ try {
   assert.match(d.out, /no longer there: \/gone/);
   assert.match(d.out, /has this server 2 times/);
   assert.match(d.out, /ok {7}the extension is connected/);
+  const entry = { dia: { command: "node", args: [SERVER] } };
+  writeFileSync(join(plugins, "installed_plugins.json"), "{}");
+  writeFileSync(join(claude, ".claude.json"), JSON.stringify({ mcpServers: entry, projects: { [process.cwd()]: { mcpServers: entry } } }));
+  d = await doctor();
+  assert.equal(d.code, 0, d.out);
+  assert.match(d.out, /ok {7}Claude Code: "dia" for this folder/);
   writeFileSync(join(claude, ".claude.json"), "{");
   d = await doctor();
   assert.equal(d.code, 0, d.out);
   assert.match(d.out, /Everything works/);
   assert.ok(!d.out.includes(token));
-  ok("doctor: wrong token, missing file, double registration, unreadable settings, all well");
+  ok("doctor: wrong token, missing file, double registration, same name in two scopes, unreadable settings, all well");
 
   // A server that knows the token but, like 0.1.0, not the versions.
   const old = new WebSocketServer({ host: "127.0.0.1", port: 17865 });

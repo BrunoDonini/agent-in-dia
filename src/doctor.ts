@@ -27,8 +27,10 @@ function registrations() {
       if (file) found.push({ where: `"${name}" ${where}`, file });
     }
   };
-  add("for all projects", config?.mcpServers);
-  add("for this folder", config?.projects?.[process.cwd()]?.mcpServers);
+  // A server registered for the folder hides the one with the same name registered for all projects.
+  const here = config?.projects?.[process.cwd()]?.mcpServers ?? {};
+  add("for all projects", Object.fromEntries(Object.entries(config?.mcpServers ?? {}).filter(([name]) => !(name in here))));
+  add("for this folder", here);
   const enabled = readJson(join(claude, "settings.json"))?.enabledPlugins ?? {};
   for (const id of Object.keys(readJson(join(claude, "plugins/installed_plugins.json"))?.plugins ?? {}))
     if (id.startsWith("agent-in-dia@") && enabled[id] !== false) found.push({ where: `plugin ${id}` });

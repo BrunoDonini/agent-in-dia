@@ -40629,8 +40629,9 @@ function registrations() {
       if (file2) found.push({ where: `"${name}" ${where}`, file: file2 });
     }
   };
-  add("for all projects", config2?.mcpServers);
-  add("for this folder", config2?.projects?.[process.cwd()]?.mcpServers);
+  const here = config2?.projects?.[process.cwd()]?.mcpServers ?? {};
+  add("for all projects", Object.fromEntries(Object.entries(config2?.mcpServers ?? {}).filter(([name]) => !(name in here))));
+  add("for this folder", here);
   const enabled = readJson(join(claude, "settings.json"))?.enabledPlugins ?? {};
   for (const id of Object.keys(readJson(join(claude, "plugins/installed_plugins.json"))?.plugins ?? {}))
     if (id.startsWith("agent-in-dia@") && enabled[id] !== false) found.push({ where: `plugin ${id}` });
