@@ -27,7 +27,7 @@ const manifest = {
   description: info.description,
   long_description:
     "Claude opens, reads and uses tabs in [Dia](https://www.diabrowser.com). Every site needs your approval in Dia, and passwords, one-time codes and card fields stay yours.\n\n" +
-    `It also needs the Agent in Dia extension in Dia, paired with this server: see the [README](${repo}#readme).`,
+    `It also needs the Agent in Dia extension in Dia: write "Connect Dia" in a chat and Claude guides you. More in the [README](${repo}#readme).`,
   author: { name: pkg.author, url: "https://github.com/BrunoDonini" },
   repository: { type: "git", url: `${repo}.git` },
   homepage: repo,
