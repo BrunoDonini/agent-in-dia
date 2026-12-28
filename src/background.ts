@@ -575,6 +575,20 @@ async function listening(port: number) {
   return r?.status === 426;
 }
 
+let shown = 0;
+/**
+ * Brings up the page that takes the token. Any local process can ask for it, because nothing is proven before pairing:
+ * the page itself gives nothing away, and it comes up at most twice a minute.
+ */
+async function showPairing() {
+  if (Date.now() - shown < 30000) return;
+  shown = Date.now();
+  const url = chrome.runtime.getURL("popup.html");
+  const [open] = await chrome.tabs.query({ url });
+  const tab = open?.id !== undefined ? await chrome.tabs.update(open.id, { active: true }) : await chrome.tabs.create({ url });
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+}
+
 const OWN_VERSION = chrome.runtime.getManifest().version;
 
 async function connect(port: number, token: string | undefined) {
@@ -596,12 +610,16 @@ async function connect(port: number, token: string | undefined) {
     if (sid && !portsOf(sid).length) for (const id of attached) if (usableBy(sid, id)) void detach(id);
   };
   ws.onmessage = async (ev) => {
-    if (!token) return ws.close();
     const m = JSON.parse(ev.data) as ToExtension;
+    if (!token) {
+      if (m.t === "pair") void showPairing();
+      return ws.close();
+    }
     if (m.t === "challenge" && !sid) {
       // The server must prove it knows the token too, or whoever holds the port could drive the browser.
       if (m.mac !== (await hmac(token, serverProof(port, nonce, m.nonce)))) {
         rejected.add(port);
+        if (m.pair) void showPairing();
         return ws.close();
       }
       sid = conn.sid = m.sid;

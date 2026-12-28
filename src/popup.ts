@@ -21,21 +21,31 @@ function button(text: string, run: () => unknown, cls = "", label = "") {
   };
   return b;
 }
-function tokenForm() {
+/** The user may have the wrong token on the clipboard, so an existing one is replaced only on request. */
+function tokenForm(replaces: boolean) {
   const f = el("form", "", "card");
   const i = el("input");
   i.type = "password";
   i.id = "token";
   i.placeholder = t("token");
   i.setAttribute("aria-label", t("token"));
-  const b = el("button", t("tokenSave"), "main");
+  const b = el("button", t(replaces ? "tokenReplace" : "tokenSave"), "main");
   f.append(el("p", t("tokenHint")), i, b);
   f.onsubmit = async (e) => {
     e.preventDefault();
     if (!i.value.trim()) return;
     b.disabled = true;
     await send({ type: "token", token: i.value });
+    // Connecting can take a few seconds.
+    for (let n = 0; n < 10; n++) {
+      const s = await send({ type: "state" });
+      if (s.authError || s.sessions.length) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
     await render();
+  };
+  i.oninput = () => {
+    if (!replaces && /^[0-9a-f]{64}$/.test(i.value.trim())) f.requestSubmit();
   };
   return f;
 }
@@ -88,7 +98,7 @@ async function render() {
   status.textContent = t(sessions.length ? "connected" : "notConnected");
   app.replaceChildren();
   if (s.authError) app.append(el("p", t("tokenWrong"), "bad"));
-  if (!paired) app.append(tokenForm());
+  if (!paired) app.append(tokenForm(s.hasToken));
   else if (!sessions.length) app.append(el("p", t("waiting"), "mut"));
   if (s.tab && (s.tab.controlled || sessions.length)) app.append(currentTab(s.tab, sessions));
   if (sessions.some((q) => q.outdated === "extension")) app.append(el("p", t("extensionOld"), "note"));
@@ -104,5 +114,6 @@ async function render() {
   f.append(button(t("diagnostics"), () => chrome.tabs.create({ url: chrome.runtime.getURL("diag.html") })));
   if (paired) f.append(button(t("tokenChange"), async () => { await chrome.storage.local.remove("token"); }));
   app.append(f);
+  document.getElementById("token")?.focus();
 }
 void render();

@@ -9,10 +9,13 @@
     "message": "Token"
   },
   "tokenHint": {
-    "message": "Incolla il token del server (vedi il README)."
+    "message": "In Claude chiedi di collegare Dia: il token viene copiato per te. Poi incollalo qui."
   },
   "tokenSave": {
     "message": "Salva token"
+  },
+  "tokenReplace": {
+    "message": "Sostituisci token"
   },
   "tokenChange": {
     "message": "Cambia token"

@@ -28,7 +28,10 @@ export type ToServer =
   | { t: "pong" };
 
 export type ToExtension =
-  | { t: "challenge"; nonce: string; mac: string; sid: string; label: string }
+  /** pair: the user asked to pair, so an extension that refuses this proof shows the page that takes the token. */
+  | { t: "challenge"; nonce: string; mac: string; sid: string; label: string; pair?: true }
+  /** The same request, to an extension without a token. */
+  | { t: "pair" }
   | { t: "ready"; version?: string }
   | { t: "req"; id: number; tool: string; args: Record<string, unknown> }
   | { t: "ping" };

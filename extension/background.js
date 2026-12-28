@@ -640,6 +640,15 @@ async function listening(port) {
   const r = await fetch(`http://127.0.0.1:${port}/`, { cache: "no-store", credentials: "omit", redirect: "manual", signal: AbortSignal.timeout(2e3) }).catch(() => null);
   return r?.status === 426;
 }
+var shown = 0;
+async function showPairing() {
+  if (Date.now() - shown < 3e4) return;
+  shown = Date.now();
+  const url = chrome.runtime.getURL("popup.html");
+  const [open] = await chrome.tabs.query({ url });
+  const tab = open?.id !== void 0 ? await chrome.tabs.update(open.id, { active: true }) : await chrome.tabs.create({ url });
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+}
 var OWN_VERSION = chrome.runtime.getManifest().version;
 async function connect(port, token) {
   if (conns.has(port) || probing.has(port)) return;
@@ -660,11 +669,15 @@ async function connect(port, token) {
     }
   };
   ws.onmessage = async (ev) => {
-    if (!token) return ws.close();
     const m = JSON.parse(ev.data);
+    if (!token) {
+      if (m.t === "pair") void showPairing();
+      return ws.close();
+    }
     if (m.t === "challenge" && !sid) {
       if (m.mac !== await hmac(token, serverProof(port, nonce, m.nonce))) {
         rejected.add(port);
+        if (m.pair) void showPairing();
         return ws.close();
       }
       sid = conn.sid = m.sid;

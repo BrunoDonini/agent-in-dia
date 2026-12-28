@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -17,7 +17,8 @@ const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version;
 const temp = (name) => mkdtempSync(join(tmpdir(), `${name}-`));
 const home = temp("agent-in-dia");
 const claude = temp("claude");
-const env = { ...process.env, AGENT_IN_DIA_APP: "", AGENT_IN_DIA_HOME: home, CLAUDE_CONFIG_DIR: claude };
+const clipboard = join(home, "clipboard");
+const env = { ...process.env, AGENT_IN_DIA_CLIPBOARD: clipboard, AGENT_IN_DIA_APP: "", AGENT_IN_DIA_HOME: home, CLAUDE_CONFIG_DIR: claude };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, f, ms = 15000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
@@ -136,6 +137,65 @@ try {
   old.clients.forEach((w) => w.terminate());
   old.close();
   ok("an older server connects, and the popup says so");
+
+  // ---------------------------------------------------------------- pairing
+  const s2 = await startSession();
+  const page = () => ctx.pages().filter((p) => p.url() === POPUP);
+  const pasted = () => (existsSync(clipboard) ? readFileSync(clipboard, "utf8") : "");
+  await inState(s2, "connected");
+  assert.equal(await tool(s2, "connect"), "Dia is connected.");
+  assert.equal(pasted(), "");
+  ok("connect: nothing to do when already connected, and the clipboard is left alone");
+
+  await ui.goto(`chrome-extension://${ID}/diag.html`);
+  // The extension opened one by itself after the installation.
+  for (const p of page()) await p.close();
+  await send(ui, { type: "token", token: "" });
+  await inState(s2, "unpaired");
+  const first = tool(s2, "connect");
+  const pair = await until("pairing page", () => page()[0]);
+  await until("copied token", () => pasted() === token);
+  await pair.waitForSelector("#token");
+  assert.equal(await pair.evaluate(() => document.activeElement.id), "token");
+  // Same as pasting: the value arrives in one step.
+  await pair.fill("#token", pasted());
+  const answer = await first;
+  assert.equal(answer, "Dia is connected.");
+  assert.equal(pasted(), "");
+  ok("connect: the page opens, pasting is enough, the clipboard is emptied");
+
+  await send(ui, { type: "token", token: "f".repeat(64) });
+  await inState(s2, "wrong token");
+  await pair.reload();
+  const second = tool(s2, "connect");
+  await until("copied token", () => pasted() === token);
+  await pair.fill("#token", token);
+  await sleep(1500);
+  assert.equal(await ui.evaluate(async () => (await chrome.storage.local.get("token")).token), "f".repeat(64));
+  await pair.click("button.main");
+  assert.equal(await second, "Dia is connected.");
+  assert.equal(page().length, 1);
+  ok("an existing token is replaced only after a click");
+
+  await send(ui, { type: "token", token: "wrong" });
+  await inState(s2, "wrong token");
+  const third = tool(s2, "connect");
+  third.catch(() => {});
+  await until("copied token", () => pasted() === token);
+  await s2.close();
+  await until("clipboard emptied", () => pasted() === "");
+  ok("the token leaves the clipboard when the session ends");
+
+  const s3 = await startSession();
+  await inState(s3, "wrong token");
+  const fourth = tool(s3, "connect");
+  await until("copied token", () => pasted() === token);
+  writeFileSync(clipboard, "mine");
+  await send(ui, { type: "token", token });
+  await fourth;
+  assert.equal(pasted(), "mine");
+  await s3.close();
+  ok("what the user copies in the meantime stays");
 
   console.log(`\n${passed} checks passed`);
 } finally {
