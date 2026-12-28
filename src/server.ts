@@ -8,8 +8,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { copySecret, forgetSecret, hasClipboard } from "./clipboard";
-import { runDoctor } from "./doctor";
+import { copy, copySecret, forgetSecret, hasClipboard } from "./clipboard";
+import { browserState, runDoctor } from "./doctor";
+import { extensionFolder } from "./extension-folder";
 import { EXTENSION_ID, PORTS, VERSION, clientProof, isOlder, serverProof, type ToExtension, type ToServer } from "./protocol";
 import icon from "../extension/icons/128.png";
 
@@ -40,6 +41,17 @@ if (process.argv.includes("--print-token")) {
   process.stdout.write(token);
   process.exit(0);
 }
+
+/** A folder that cannot be written must not stop the server: the extension may be loaded from elsewhere. */
+function folder(create: boolean) {
+  try {
+    return extensionFolder(DIR, create);
+  } catch (e) {
+    log("extension folder:", (e as Error).message);
+    return null;
+  }
+}
+folder(false);
 
 // The desktop app starts the server twice and uses only one of them: with the same ID they count as one session.
 const sid = process.env.AGENT_IN_DIA_SESSION === "parent" ? `app-${process.ppid}` : randomUUID();
@@ -160,7 +172,7 @@ function advice(state = currentState()): string | null {
   const change = `Ask Claude to connect Dia (connect tool), or run: node "${process.argv[1]}" --print-token | pbcopy, and paste the token in the extension's popup.`;
   switch (state) {
     case "connected":
-      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}): update it.`;
+      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}). If its popup offers an update, reload it there; otherwise update the folder it was loaded from.`;
       return isOlder(VERSION, ext!.version!) ? `The server is older than the extension (${VERSION}, not ${ext!.version}): update the plugin, the desktop extension or the repository, then restart Claude.` : null;
     case "no free port":
       return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a Claude session.`;
@@ -282,12 +294,24 @@ server.registerTool(
   {
     description:
       "Pairs the Agent in Dia extension with this server. Use it when the user asks to connect Dia, or when another tool says that the extension has no token or the wrong one. " +
-      "It copies the token to the user's clipboard and brings up the page in Dia where the user pastes it. The token is never returned.",
+      "If the extension is not installed, it says how to load it. Otherwise it copies the token to the user's clipboard and brings up the page in Dia where the user pastes it. The token is never returned.",
   },
   async () => {
     const state = await settledState(10000);
     if (state === "connected") return text(advice() ?? "Dia is connected.");
-    if (state === "no free port" || state === "not seen" || !hasClipboard) return text(advice()!);
+    if (state === "not seen") {
+      if (BROWSER && (await browserState(BROWSER)) === "closed") return text("Dia is closed. Ask the user to open it, then use connect again.");
+      const path = folder(true);
+      if (!path) return text(advice()!);
+      if (hasClipboard) copy(path);
+      return text(
+        `The extension has not answered. If it is not installed yet, it is in this folder: ${path}\n` +
+          "Tell the user how to load it: in Dia open chrome://extensions, turn on Developer mode, choose Load unpacked and select that folder. " +
+          (hasClipboard ? "The path is on the clipboard and the folder is hidden, so in the file window: Cmd+Shift+G, Cmd+V, Enter. " : "") +
+          "When it is loaded, use connect again.",
+      );
+    }
+    if (state === "no free port" || !hasClipboard) return text(advice()!);
     copySecret(token);
     pairing = true;
     showBrowser();

@@ -11086,9 +11086,9 @@ var require_websocket_server = __commonJS({
 // src/server.ts
 import { execFile as execFile2 } from "node:child_process";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { chmodSync, existsSync as existsSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { basename, join as join2 } from "node:path";
+import { basename, join as join3 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 
 // node_modules/zod/v3/helpers/util.js
@@ -40682,6 +40682,44 @@ ${problems} ${problems === 1 ? "problem" : "problems"} found` : "\nEverything wo
   return problems ? 1 : 0;
 }
 
+// src/extension-folder.ts
+import { cpSync, existsSync as existsSync3, lstatSync, mkdirSync, readFileSync as readFileSync3, rmSync, statSync } from "node:fs";
+import { join as join2 } from "node:path";
+import { fileURLToPath } from "node:url";
+var SOURCE = fileURLToPath(new URL("../extension", import.meta.url));
+function versionIn(folder2) {
+  try {
+    return JSON.parse(readFileSync3(join2(folder2, "manifest.json"), "utf8")).version;
+  } catch {
+    return null;
+  }
+}
+function extensionFolder(home, create) {
+  const target = join2(home, "extension");
+  const bundled = versionIn(SOURCE);
+  const exists = existsSync3(target);
+  if (!bundled) return exists ? target : null;
+  if (!exists && !create) return null;
+  if (exists && lstatSync(target).isSymbolicLink()) return target;
+  const current = versionIn(target);
+  if (current && !isOlder(current, bundled)) return target;
+  const lock = join2(home, "extension.lock");
+  try {
+    if (existsSync3(lock) && Date.now() - statSync(lock).mtimeMs > 3e4) rmSync(lock, { recursive: true });
+    mkdirSync(lock);
+  } catch {
+    return target;
+  }
+  try {
+    const manifest = join2(SOURCE, "manifest.json");
+    cpSync(SOURCE, target, { recursive: true, filter: (path) => path !== manifest });
+    cpSync(manifest, join2(target, "manifest.json"));
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+  return target;
+}
+
 // extension/icons/128.png
 var __default = "data:image/png;base64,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";
 
@@ -40689,11 +40727,11 @@ var __default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDP
 var DOCTOR = process.argv[2] === "doctor";
 var log = (...a) => DOCTOR || console.error("[agent-in-dia]", ...a);
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-var DIR = process.env.AGENT_IN_DIA_HOME ?? join2(homedir2(), ".agent-in-dia");
-var TOKEN_FILE = join2(DIR, "token");
+var DIR = process.env.AGENT_IN_DIA_HOME ?? join3(homedir2(), ".agent-in-dia");
+var TOKEN_FILE = join3(DIR, "token");
 function loadToken() {
-  mkdirSync(DIR, { recursive: true, mode: 448 });
-  if (!existsSync3(TOKEN_FILE)) {
+  mkdirSync2(DIR, { recursive: true, mode: 448 });
+  if (!existsSync4(TOKEN_FILE)) {
     try {
       writeFileSync2(TOKEN_FILE, randomBytes(32).toString("hex"), { mode: 384, flag: "wx" });
     } catch (e) {
@@ -40701,13 +40739,22 @@ function loadToken() {
     }
   }
   chmodSync(TOKEN_FILE, 384);
-  return readFileSync3(TOKEN_FILE, "utf8").trim();
+  return readFileSync4(TOKEN_FILE, "utf8").trim();
 }
 var token = loadToken();
 if (process.argv.includes("--print-token")) {
   process.stdout.write(token);
   process.exit(0);
 }
+function folder(create) {
+  try {
+    return extensionFolder(DIR, create);
+  } catch (e) {
+    log("extension folder:", e.message);
+    return null;
+  }
+}
+folder(false);
 var sid = process.env.AGENT_IN_DIA_SESSION === "parent" ? `app-${process.ppid}` : randomUUID();
 var label = DOCTOR ? "doctor" : process.env.AGENT_IN_DIA_LABEL || basename(process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) || "session";
 var mac3 = (msg) => createHmac("sha256", token).update(msg).digest("hex");
@@ -40814,7 +40861,7 @@ function advice(state = currentState()) {
   const change = `Ask Claude to connect Dia (connect tool), or run: node "${process.argv[1]}" --print-token | pbcopy, and paste the token in the extension's popup.`;
   switch (state) {
     case "connected":
-      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}): update it.`;
+      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}). If its popup offers an update, reload it there; otherwise update the folder it was loaded from.`;
       return isOlder(VERSION, ext.version) ? `The server is older than the extension (${VERSION}, not ${ext.version}): update the plugin, the desktop extension or the repository, then restart Claude.` : null;
     case "no free port":
       return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a Claude session.`;
@@ -40916,12 +40963,22 @@ server.registerTool(
 server.registerTool(
   "connect",
   {
-    description: "Pairs the Agent in Dia extension with this server. Use it when the user asks to connect Dia, or when another tool says that the extension has no token or the wrong one. It copies the token to the user's clipboard and brings up the page in Dia where the user pastes it. The token is never returned."
+    description: "Pairs the Agent in Dia extension with this server. Use it when the user asks to connect Dia, or when another tool says that the extension has no token or the wrong one. If the extension is not installed, it says how to load it. Otherwise it copies the token to the user's clipboard and brings up the page in Dia where the user pastes it. The token is never returned."
   },
   async () => {
     const state = await settledState(1e4);
     if (state === "connected") return text(advice() ?? "Dia is connected.");
-    if (state === "no free port" || state === "not seen" || !hasClipboard) return text(advice());
+    if (state === "not seen") {
+      if (BROWSER && await browserState(BROWSER) === "closed") return text("Dia is closed. Ask the user to open it, then use connect again.");
+      const path = folder(true);
+      if (!path) return text(advice());
+      if (hasClipboard) copy(path);
+      return text(
+        `The extension has not answered. If it is not installed yet, it is in this folder: ${path}
+Tell the user how to load it: in Dia open chrome://extensions, turn on Developer mode, choose Load unpacked and select that folder. ` + (hasClipboard ? "The path is on the clipboard and the folder is hidden, so in the file window: Cmd+Shift+G, Cmd+V, Enter. " : "") + "When it is loaded, use connect again."
+      );
+    }
+    if (state === "no free port" || !hasClipboard) return text(advice());
     copySecret(token);
     pairing = true;
     showBrowser();

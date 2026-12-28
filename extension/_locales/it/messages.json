@@ -38,6 +38,15 @@
   "serverOld": {
     "message": "Il server di $1 è più vecchio di questa estensione: aggiornalo."
   },
+  "updateReady": {
+    "message": "Aggiornamento pronto"
+  },
+  "updateText": {
+    "message": "Ricarica l'estensione per usarlo. Le schede di Claude restano aperte e tornano a te, e i siti approvati per una sola sessione chiedono di nuovo."
+  },
+  "updateReload": {
+    "message": "Ricarica"
+  },
   "thisTab": {
     "message": "Questa scheda"
   },

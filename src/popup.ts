@@ -90,7 +90,15 @@ function currentTab({ id: tabId, origin, controlled, sid }: { id: number; origin
   }
   return c;
 }
+/** After an update these pages are already new, while the background still runs the old code: only reloading makes sense. */
+function updateCard() {
+  const c = el("section", "", "card");
+  c.append(el("h2", t("updateReady")), el("p", t("updateText")), button(t("updateReload"), () => chrome.runtime.reload(), "main wide"));
+  return c;
+}
 async function render() {
+  const { version } = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
+  if (version !== chrome.runtime.getManifest().version) return app.replaceChildren(updateCard());
   const s = await send({ type: "state" });
   const sessions = s.sessions as Session[];
   const paired = s.hasToken && !s.authError;

@@ -36,7 +36,7 @@ function registrations() {
 }
 
 /** Asking whether an app is running does not start it. An app that is not installed is an error. */
-async function browserState(bundle: string) {
+export async function browserState(bundle: string) {
   try {
     const { stdout } = await run("/usr/bin/osascript", ["-e", `application id "${bundle}" is running`]);
     return stdout.trim() === "true" ? "running" : "closed";

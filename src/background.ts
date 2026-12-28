@@ -646,6 +646,11 @@ async function connect(port: number, token: string | undefined) {
     }
   };
 }
+/** The files on disk may be newer than the code that is running, which changes only when the user reloads the extension. */
+async function showUpdate() {
+  const { version } = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" }).then((r) => r.json());
+  await chrome.action.setBadgeText({ text: version === OWN_VERSION ? "" : "↑" });
+}
 async function connectAll() {
   await loaded;
   await sweep();
@@ -654,7 +659,10 @@ async function connectAll() {
 }
 
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(() => void connectAll());
+chrome.alarms.onAlarm.addListener(() => {
+  void showUpdate().catch(() => {});
+  void connectAll();
+});
 chrome.runtime.onStartup.addListener(() => void connectAll());
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void connectAll();

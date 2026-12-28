@@ -38,6 +38,15 @@
   "serverOld": {
     "message": "The server of $1 is older than this extension: update it."
   },
+  "updateReady": {
+    "message": "Update ready"
+  },
+  "updateText": {
+    "message": "Reload the extension to use it. Claude's tabs stay open and go back to you, and sites approved for one session ask again."
+  },
+  "updateReload": {
+    "message": "Reload"
+  },
   "thisTab": {
     "message": "This tab"
   },

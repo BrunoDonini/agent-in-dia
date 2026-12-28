@@ -704,6 +704,10 @@ async function connect(port, token) {
     }
   };
 }
+async function showUpdate() {
+  const { version } = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" }).then((r) => r.json());
+  await chrome.action.setBadgeText({ text: version === OWN_VERSION ? "" : "\u2191" });
+}
 async function connectAll() {
   await loaded;
   await sweep();
@@ -711,7 +715,11 @@ async function connectAll() {
   for (const p of PORTS) void connect(p, token);
 }
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(() => void connectAll());
+chrome.alarms.onAlarm.addListener(() => {
+  void showUpdate().catch(() => {
+  });
+  void connectAll();
+});
 chrome.runtime.onStartup.addListener(() => void connectAll());
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void connectAll();

@@ -1,7 +1,7 @@
 // Packs the server as an MCP Bundle, which the Claude desktop app installs with a double click.
 // Spec: https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -51,6 +51,7 @@ const dir = mkdtempSync(join(tmpdir(), "agent-in-dia-mcpb-"));
 mkdirSync(join(dir, "server"));
 writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 copyFileSync("plugin/dist/server.mjs", join(dir, "server/server.mjs"));
+cpSync("plugin/extension", join(dir, "extension"), { recursive: true });
 copyFileSync("extension/icons/128.png", join(dir, "icon.png"));
 copyFileSync("LICENSE", join(dir, "LICENSE"));
 copyFileSync("plugin/THIRD_PARTY_LICENSES.txt", join(dir, "THIRD_PARTY_LICENSES.txt"));

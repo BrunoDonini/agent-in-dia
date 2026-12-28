@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -82,7 +82,41 @@ await new Promise((r) => stray.on("error", r));
 assert.equal((await status(s1)).state, "not seen");
 ok("a refused origin does not change the diagnosis");
 
-const ctx = await launch(resolve("extension"));
+// ---------------------------------------------------------------- the folder of the extension
+const folder = join(home, "extension");
+const versionOf = (path) => JSON.parse(readFileSync(join(path, "manifest.json"), "utf8")).version;
+const setVersion = (path, v) => writeFileSync(join(path, "manifest.json"), readFileSync(join(path, "manifest.json"), "utf8").replace(/"version": "[^"]+"/, `"version": "${v}"`));
+assert.ok(!existsSync(folder));
+assert.match(await tool(s1, "connect"), /Load unpacked/);
+assert.equal(readFileSync(clipboard, "utf8"), folder);
+writeFileSync(clipboard, "");
+assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync("extension", { recursive: true }).sort());
+ok("no extension: connect prepares its folder, which no session creates by itself");
+
+const restart = async () => (await startSession()).close();
+writeFileSync(join(folder, "popup.js"), "changed");
+setVersion(folder, "99.0.0");
+await restart();
+assert.equal(versionOf(folder), "99.0.0");
+assert.equal(readFileSync(join(folder, "popup.js"), "utf8"), "changed");
+ok("a newer folder is left alone");
+setVersion(folder, "0.0.1");
+await Promise.all([restart(), restart(), restart()]);
+assert.equal(versionOf(folder), VERSION);
+assert.deepEqual(readFileSync(join(folder, "popup.js")), readFileSync("extension/popup.js"));
+assert.ok(!existsSync(join(home, "extension.lock")));
+ok("an older folder is updated by the next session, also when several start together");
+
+const linked = temp("linked");
+cpSync("extension", join(linked, "mine"), { recursive: true });
+setVersion(join(linked, "mine"), "0.0.1");
+symlinkSync(join(linked, "mine"), join(linked, "extension"));
+const s0 = await startSession({ AGENT_IN_DIA_HOME: linked });
+await s0.close();
+assert.equal(versionOf(join(linked, "mine")), "0.0.1");
+ok("a linked folder is left to its owner");
+
+const ctx = await launch(folder);
 try {
   // ---------------------------------------------------------------- the real extension
   const ui = await ctx.newPage();
@@ -196,6 +230,35 @@ try {
   assert.equal(pasted(), "mine");
   await s3.close();
   ok("what the user copies in the meantime stays");
+
+  // ---------------------------------------------------------------- update
+  const manager = await ctx.newPage();
+  await manager.goto("chrome://extensions");
+  // An unpacked extension can be reloaded only in developer mode, which who loaded it has already turned on.
+  await manager.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+  await send(ui, { type: "decide", sid: "x", origin: "https://always.example", decision: "always" });
+  setVersion(folder, "99.0.0");
+  for (const p of page()) await p.close();
+  await ui.goto(POPUP);
+  await ui.waitForSelector("button.main");
+  assert.equal(await ui.locator("button").count(), 1);
+  assert.equal(await ui.evaluate(() => chrome.runtime.getManifest().version), VERSION);
+  await until("badge", () => ui.evaluate(async () => (await chrome.action.getBadgeText({})) === "↑"), 40000);
+  ok("new files on disk: the popup and the badge say so, and the old code keeps running");
+  await ui.click("button.main").catch(() => {});
+  const fresh = await until("reloaded extension", async () => {
+    const p = await ctx.newPage();
+    return p.goto(POPUP).then(() => p, () => p.close());
+  });
+  assert.equal(await fresh.evaluate(() => chrome.runtime.getManifest().version), "99.0.0");
+  const kept = await fresh.evaluate(() => chrome.storage.local.get());
+  assert.equal(kept.token, token);
+  assert.deepEqual(kept.always, ["https://always.example"]);
+  const s4 = await startSession();
+  await inState(s4, "connected");
+  assert.match((await status(s4)).advice, /server is older/);
+  await s4.close();
+  ok("reloaded on a click: new version running, token and permanent approvals kept");
 
   console.log(`\n${passed} checks passed`);
 } finally {
