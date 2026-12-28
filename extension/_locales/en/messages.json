@@ -29,6 +29,12 @@
   "waiting": {
     "message": "Waiting for a Claude session."
   },
+  "extensionOld": {
+    "message": "This extension is older than Claude's server: update it."
+  },
+  "serverOld": {
+    "message": "The server of $1 is older than this extension: update it."
+  },
   "thisTab": {
     "message": "This tab"
   },

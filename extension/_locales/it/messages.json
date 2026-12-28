@@ -29,6 +29,12 @@
   "waiting": {
     "message": "In attesa di una sessione di Claude."
   },
+  "extensionOld": {
+    "message": "Questa estensione è più vecchia del server di Claude: aggiornala."
+  },
+  "serverOld": {
+    "message": "Il server di $1 è più vecchio di questa estensione: aggiornalo."
+  },
   "thisTab": {
     "message": "Questa scheda"
   },

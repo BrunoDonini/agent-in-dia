@@ -1,0 +1,145 @@
+// Installation, pairing and diagnosis: CHROMIUM=/path/to/chromium npm run test:setup
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { chromium } from "playwright-core";
+import { WebSocket, WebSocketServer } from "ws";
+
+const ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
+const POPUP = `chrome-extension://${ID}/popup.html`;
+const SERVER = resolve("plugin/dist/server.mjs");
+const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version;
+const temp = (name) => mkdtempSync(join(tmpdir(), `${name}-`));
+const home = temp("agent-in-dia");
+const claude = temp("claude");
+const env = { ...process.env, AGENT_IN_DIA_APP: "", AGENT_IN_DIA_HOME: home, CLAUDE_CONFIG_DIR: claude };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, f, ms = 15000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+    const v = await f();
+    if (v) return v;
+  }
+  throw new Error(`timeout: ${what}`);
+};
+let passed = 0;
+const ok = (s) => console.log(`ok ${++passed} ${s}`);
+
+const startSession = async (extra = {}) => {
+  const c = new Client({ name: "test", version: "1" });
+  await c.connect(new StdioClientTransport({ command: "node", args: [SERVER], env: { ...env, ...extra }, stderr: "ignore" }));
+  return c;
+};
+const tool = async (c, name, args = {}) => (await c.callTool({ name, arguments: args })).content[0].text;
+const status = async (c) => JSON.parse(await tool(c, "status"));
+const inState = (c, state) => until(state, async () => (await status(c)).state === state);
+const doctor = () =>
+  new Promise((r) => execFile("node", [SERVER, "doctor"], { env }, (e, stdout) => r({ code: e?.code ?? 0, out: stdout })));
+const token = await new Promise((r) => execFile("node", [SERVER, "--print-token"], { env }, (_, out) => r(out)));
+const launch = (ext) =>
+  chromium.launchPersistentContext(temp("profile"), {
+    executablePath: process.env.CHROMIUM,
+    headless: false,
+    args: [...(process.env.HEADED ? [] : ["--headless=new"]), "--no-sandbox", `--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+  });
+const mac = (msg) => createHmac("sha256", token).update(msg).digest("hex");
+const send = (ui, m) => ui.evaluate((m) => chrome.runtime.sendMessage(m), m);
+
+// ---------------------------------------------------------------- diagnosis without a browser
+const s1 = await startSession();
+assert.equal((await status(s1)).state, "not seen");
+ok("no extension: not seen");
+
+/** An extension of another version, played by the test. */
+const fakeExtension = (version) =>
+  new Promise((r) => {
+    const w = new WebSocket("ws://127.0.0.1:17861", { origin: `chrome-extension://${ID}` });
+    w.on("open", () => w.send(JSON.stringify({ t: "hello", nonce: "n" })));
+    w.on("message", (d) => {
+      const m = JSON.parse(d);
+      if (m.t === "challenge") w.send(JSON.stringify({ t: "auth", mac: mac(`client:17861:${m.nonce}:n`), browser: "fake", version }));
+      if (m.t === "ready") r(w);
+    });
+  });
+for (const [version, expected] of [[undefined, /extension is older/], ["99.0.0", /server is older/], [VERSION, null]]) {
+  const w = await fakeExtension(version);
+  const s = await status(s1);
+  assert.equal(s.connected, true);
+  assert.equal(s.extension, version ?? null);
+  expected ? assert.match(s.advice, expected) : assert.equal(s.advice, null);
+  w.close();
+  await inState(s1, "not seen");
+}
+ok("an older or newer extension connects, and the difference is reported");
+
+const stray = new WebSocket("ws://127.0.0.1:17861", { origin: "https://evil.example" });
+await new Promise((r) => stray.on("error", r));
+assert.equal((await status(s1)).state, "not seen");
+ok("a refused origin does not change the diagnosis");
+
+const ctx = await launch(resolve("extension"));
+try {
+  // ---------------------------------------------------------------- the real extension
+  const ui = await ctx.newPage();
+  await ui.goto(POPUP);
+  await inState(s1, "unpaired");
+  const t0 = Date.now();
+  assert.match(await tool(s1, "tabs_list"), /no token yet/);
+  assert.ok(Date.now() - t0 < 8000);
+  ok("extension without a token: reported within seconds, not after the full wait");
+
+  await send(ui, { type: "token", token: "wrong" });
+  await inState(s1, "wrong token");
+  assert.match(await tool(s1, "tabs_list"), /not the one of this server/);
+  ok("wrong token reported");
+
+  await s1.close();
+  const plugins = join(claude, "plugins");
+  mkdirSync(plugins);
+  writeFileSync(join(plugins, "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "agent-in-dia@agent-in-dia": [{}] } }));
+  let d = await doctor();
+  assert.equal(d.code, 1);
+  assert.match(d.out, /PROBLEM {2}extension: wrong token/);
+  assert.match(d.out, /ok {7}Claude Code: plugin agent-in-dia/);
+  writeFileSync(join(claude, ".claude.json"), JSON.stringify({ mcpServers: { dia: { command: "node", args: ["/gone/plugin/dist/server.mjs"] }, other: { url: "x" } } }));
+  await send(ui, { type: "token", token });
+  d = await doctor();
+  assert.equal(d.code, 1);
+  assert.match(d.out, /no longer there: \/gone/);
+  assert.match(d.out, /has this server 2 times/);
+  assert.match(d.out, /ok {7}the extension is connected/);
+  writeFileSync(join(claude, ".claude.json"), "{");
+  d = await doctor();
+  assert.equal(d.code, 0, d.out);
+  assert.match(d.out, /Everything works/);
+  assert.ok(!d.out.includes(token));
+  ok("doctor: wrong token, missing file, double registration, unreadable settings, all well");
+
+  // A server that knows the token but, like 0.1.0, not the versions.
+  const old = new WebSocketServer({ host: "127.0.0.1", port: 17865 });
+  old.on("connection", (w) =>
+    w.on("message", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.t === "hello") w.send(JSON.stringify({ t: "challenge", nonce: "s", mac: mac(`server:17865:${m.nonce}:s`), sid: "old", label: "old" }));
+      if (m.t === "auth") w.send(JSON.stringify({ t: "ready" }));
+    }),
+  );
+  const session = await until("old server", async () => (await send(ui, { type: "state" })).sessions[0]);
+  assert.equal(session.outdated, "server");
+  await ui.reload();
+  await ui.waitForSelector(".note");
+  assert.match(await ui.textContent(".note"), /old/);
+  old.clients.forEach((w) => w.terminate());
+  old.close();
+  ok("an older server connects, and the popup says so");
+
+  console.log(`\n${passed} checks passed`);
+} finally {
+  await ctx.close().catch(() => {});
+  await s1.close();
+}
+process.exit(0);

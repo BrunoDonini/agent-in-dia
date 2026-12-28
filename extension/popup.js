@@ -97,6 +97,8 @@ async function render() {
   if (!paired) app.append(tokenForm());
   else if (!sessions.length) app.append(el("p", t("waiting"), "mut"));
   if (s.tab && (s.tab.controlled || sessions.length)) app.append(currentTab(s.tab, sessions));
+  if (sessions.some((q) => q.outdated === "extension")) app.append(el("p", t("extensionOld"), "note"));
+  for (const { label } of sessions.filter((q) => q.outdated === "server")) app.append(el("p", t("serverOld", label), "note"));
   for (const { sid, label, allowed, denied } of sessions) {
     const h = el("h2", "", "group");
     h.append(...sessionName(label));

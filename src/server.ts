@@ -8,11 +8,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { EXTENSION_ID, PORTS, VERSION, clientProof, serverProof, type ToExtension, type ToServer } from "./protocol";
+import { runDoctor } from "./doctor";
+import { EXTENSION_ID, PORTS, VERSION, clientProof, isOlder, serverProof, type ToExtension, type ToServer } from "./protocol";
 import icon from "../extension/icons/128.png";
 
-// stdout is reserved for JSON-RPC: logs go to stderr.
-const log = (...a: unknown[]) => console.error("[agent-in-dia]", ...a);
+const DOCTOR = process.argv[2] === "doctor";
+// stdout is reserved for JSON-RPC: logs go to stderr. The doctor has its own report.
+const log = (...a: unknown[]) => DOCTOR || console.error("[agent-in-dia]", ...a);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const DIR = process.env.AGENT_IN_DIA_HOME ?? join(homedir(), ".agent-in-dia");
 const TOKEN_FILE = join(DIR, "token");
@@ -39,22 +42,28 @@ if (process.argv.includes("--print-token")) {
 
 // The desktop app starts the server twice and uses only one of them: with the same ID they count as one session.
 const sid = process.env.AGENT_IN_DIA_SESSION === "parent" ? `app-${process.ppid}` : randomUUID();
-const label = process.env.AGENT_IN_DIA_LABEL || basename(process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) || "session";
+const label = DOCTOR ? "doctor" : process.env.AGENT_IN_DIA_LABEL || basename(process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) || "session";
 const mac = (msg: string) => createHmac("sha256", token).update(msg).digest("hex");
 const sameMac = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-let ext: { ws: WebSocket; browser: string } | null = null;
+let ext: { ws: WebSocket; browser: string; version?: string } | null = null;
+/** Why the extension that last tried could not connect. It proved nothing, so this is only used to explain the problem. */
+let failed: { why: "unpaired" | "wrong token"; at: number } | null = null;
 let port: number | null = null;
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-let waiters: (() => void)[] = [];
 
 function onConnection(ws: WebSocket, port: number) {
   const send = (m: ToExtension) => ws.send(JSON.stringify(m));
   const nonce = randomBytes(16).toString("hex");
   let extNonce: string | null = null;
   let authed = false;
-  const authTimer = setTimeout(() => !authed && ws.close(4001, "auth timeout"), 5000);
+  let dropped = false;
+  const drop = (code: number, reason: string) => {
+    dropped = true;
+    ws.close(code, reason);
+  };
+  const authTimer = setTimeout(() => !authed && drop(4001, "auth timeout"), 5000);
   // Traffic keeps the MV3 service worker alive: it is stopped after 30 s without any.
   const ping = setInterval(() => authed && send({ t: "ping" }), 15000);
 
@@ -63,23 +72,25 @@ function onConnection(ws: WebSocket, port: number) {
     try {
       m = JSON.parse(String(raw));
     } catch {
-      return ws.close(4002, "bad json");
+      return drop(4002, "bad json");
     }
     if (!authed) {
       if (m.t === "hello" && extNonce === null && typeof m.nonce === "string") {
+        if (m.unpaired) {
+          failed = { why: "unpaired", at: Date.now() };
+          return drop(4004, "unpaired");
+        }
         extNonce = m.nonce;
         return send({ t: "challenge", nonce, mac: mac(serverProof(port, extNonce, nonce)), sid, label });
       }
       if (m.t === "auth" && extNonce !== null && sameMac(String(m.mac), mac(clientProof(port, extNonce, nonce)))) {
-        if (ext) return ws.close(4009, "already connected");
+        if (ext) return drop(4009, "already connected");
         authed = true;
-        ext = { ws, browser: String(m.browser) };
-        send({ t: "ready" });
-        waiters.forEach((w) => w());
-        waiters = [];
-        return;
+        ext = { ws, browser: String(m.browser), version: m.version === undefined ? undefined : String(m.version) };
+        failed = null;
+        return send({ t: "ready", version: VERSION });
       }
-      return ws.close(4003, "auth failed");
+      return drop(4003, "auth failed");
     }
     if (m.t === "asking") showApproval();
     if (m.t === "answered") leaveApproval(m.back === true);
@@ -93,6 +104,8 @@ function onConnection(ws: WebSocket, port: number) {
   ws.on("close", () => {
     clearTimeout(authTimer);
     clearInterval(ping);
+    // The extension leaves after the challenge when the proof of the server does not match its token.
+    if (!authed && !dropped && extNonce !== null) failed = { why: "wrong token", at: Date.now() };
     if (ext?.ws !== ws) return;
     ext = null;
     for (const p of pending.values()) p.reject(new Error("The extension disconnected during the operation: check the page before trying again."));
@@ -126,13 +139,44 @@ async function listen() {
   log("no free port");
 }
 
+type State = "connected" | "no free port" | "wrong token" | "unpaired" | "not seen";
+function currentState(): State {
+  if (ext) return "connected";
+  if (port === null) return "no free port";
+  return failed && Date.now() - failed.at < 40000 ? failed.why : "not seen";
+}
+/** What to do about each state, for the user and the model. */
+function advice(state = currentState()): string | null {
+  const change = "Copy the token with --print-token and paste it in the extension's popup.";
+  switch (state) {
+    case "connected":
+      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}): update it.`;
+      return isOlder(VERSION, ext!.version!) ? `The server is older than the extension (${VERSION}, not ${ext!.version}): update the plugin, the desktop extension or the repository, then restart Claude.` : null;
+    case "no free port":
+      return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a Claude session.`;
+    case "unpaired":
+      return `The Agent in Dia extension is not connected: it is installed, but it has no token yet. ${change}`;
+    case "wrong token":
+      return `The Agent in Dia extension is not connected: its token is not the one of this server. ${change}`;
+    case "not seen":
+      return "The Agent in Dia extension is not connected: nothing has answered. Check that Dia is open and that the extension is installed and enabled in chrome://extensions. Version 0.1.0 of the extension also stays silent until it has a token.";
+  }
+}
+/** Waits for the extension, whose alarm fires every 30 s, but not for a problem that only the user can solve. */
+async function settledState(ms = 35000): Promise<State> {
+  const start = Date.now();
+  for (;;) {
+    const state = currentState();
+    const waited = Date.now() - start;
+    // Another browser may have the extension too: the one that is paired gets the time to connect.
+    if (state === "connected" || state === "no free port" || waited > ms || (state !== "not seen" && waited > 4000)) return state;
+    await sleep(100);
+  }
+}
 async function connected() {
-  if (ext) return ext;
-  if (port === null) throw new Error(`All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a session.`);
-  // The extension's alarm fires every 30 s.
-  await Promise.race([new Promise<void>((r) => waiters.push(r)), new Promise((r) => setTimeout(r, 35000))]);
-  if (!ext) throw new Error("The Agent in Dia extension is not connected. Check that Dia is open, that the extension is enabled and that the token is set in its popup.");
-  return ext as { ws: WebSocket; browser: string };
+  if (!ext) await settledState();
+  if (!ext) throw new Error(advice()!);
+  return ext;
 }
 
 async function call<T>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -220,8 +264,8 @@ const tabId = z.number().int().describe("ID returned by tab_open or tabs_list");
 const ref = z.string().regex(/^e\d+$/).describe("Reference from page_read, e.g. e12");
 const ro = { readOnlyHint: true };
 
-server.registerTool("status", { description: "State of the connection to Dia", annotations: ro }, async () =>
-  json({ version: VERSION, port, connected: !!ext, browser: ext?.browser ?? null }),
+server.registerTool("status", { description: "State of the connection to Dia, and what to do if something is wrong", annotations: ro }, async () =>
+  json({ version: VERSION, port, connected: !!ext, state: currentState(), browser: ext?.browser ?? null, extension: ext?.version ?? null, advice: advice() }),
 );
 server.registerTool("tabs_list", { description: "Lists the tabs opened by this session and those shared by the user", annotations: ro }, async () => untrusted(JSON.stringify(await call("tabs_list"), null, 1)));
 server.registerTool("tab_open", { description: "Opens a new tab at an http(s) URL", inputSchema: { url: z.string().url() } }, async (a) => json(await call("tab_open", a)));
@@ -279,4 +323,5 @@ process.stdin.on("end", () => process.exit(0));
 process.stdin.on("close", () => process.exit(0));
 
 await listen();
+if (DOCTOR) process.exit(await runDoctor({ port, tokenFile: TOKEN_FILE, browser: BROWSER, settledState, advice: () => advice() }));
 await server.connect(new StdioServerTransport());
