@@ -40599,7 +40599,7 @@ import { promisify } from "node:util";
 // src/protocol.ts
 var EXTENSION_ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 var PORTS = [17861, 17862, 17863, 17864, 17865];
-var VERSION = "0.1.0";
+var VERSION = "0.2.0";
 var serverProof = (port2, extNonce, srvNonce) => `server:${port2}:${extNonce}:${srvNonce}`;
 var clientProof = (port2, extNonce, srvNonce) => `client:${port2}:${srvNonce}:${extNonce}`;
 function isOlder(a, b) {

@@ -1,6 +1,6 @@
 {
   "name": "agent-in-dia",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Bring your own agent to the Dia browser",
   "license": "MIT",
