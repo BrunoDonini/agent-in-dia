@@ -37,4 +37,14 @@ npm run test:setup         # installation, pairing and diagnosis
 - For a new interface text, add it to every language in `extension/_locales`.
 - Do not copy code from other browser extensions.
 
+## Releases
+
+For maintainers:
+
+1. Merge a pull request that changes the version in every file checked by `node scripts/version.mjs`, with the build output.
+2. In Actions, open Release and choose Run workflow on `main`. It runs every check and leaves a draft release.
+3. Review the notes and publish the draft. GitHub then creates the tag on the commit that was checked.
+
+Pushing a `vX.Y.Z` tag still works in place of step 2. If the version already has a release or a draft, the workflow changes nothing.
+
 By contributing you agree that your work is released under the [MIT license](LICENSE).
