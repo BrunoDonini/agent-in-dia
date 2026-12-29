@@ -34,7 +34,7 @@ Branded Chrome ignores `--load-extension`: use Chromium or Chrome for Testing. A
 ## Status
 
 - Verified on Chrome for Testing 159 (macOS). On Dia 1.62.2 (engine 159) the diagnostics page passes, including background tabs and `tabs.group`, and so does a live session, including a login page with iCloud Passwords, sharing a tab, taking it back and "Always allow" across two sessions. A real Claude Code session (2.1.334) works through `claude mcp add --scope user`.
-- On Dia 1.63.0 (macOS 27.2.1, Claude Code 2.1.334) the setup works: `doctor` with Dia open and closed, `connect` with the real clipboard, loading `~/.agent-in-dia/extension` over a clone and updating from the popup, with token and permanent approvals kept.
+- On Dia 1.63.0 (macOS 27.2.1, Claude Code 2.1.334) the setup works: `doctor` with Dia open and closed, `connect` with the real clipboard, loading `~/.agent-in-dia/extension` over a clone and updating from the popup, with token and permanent approvals kept. So does giving the port back after 10 minutes and taking one again; sharing a tab in that state was tested on Chrome for Testing only.
 - Why the tab tools of Claude in Chrome fail on Dia is unknown. `tabs.group` works there, which makes `tabGroups` an unlikely cause; `windows.create` was not tested.
 
 ## Rules that must hold
@@ -66,6 +66,7 @@ Branded Chrome ignores `--load-extension`: use Chromium or Chrome for Testing. A
 - On macOS, Chromium asks for the keychain and hangs until answered. Tests that start it by hand need `--use-mock-keychain`.
 - The browser lists every refused WebSocket among the extension's errors, but not a refused `fetch`. `listening()` checks each port with `fetch` first, or the list fills up whenever no session is open.
 - The desktop app starts the server twice and its chats use only one of them. `AGENT_IN_DIA_SESSION=parent`, set in the `.mcpb` only, derives the session ID from the parent process, so the two count as one session. Several connections can therefore share a `sid`: use `portsOf()` to know whether a session is still there.
+- A session gives its port back after 10 minutes without tabs and without using Dia (`release()`), and takes one at the next use (`wake()`). Every tool must go through `wake()`, or it would find no port. Taking the port only at the first use would hide new sessions from the popup, where tabs are shared. `AGENT_IN_DIA_IDLE`, in milliseconds, shortens the wait in the tests.
 - On macOS `windows.update` selects the window but does not bring Dia in front of another app (seen on Dia 1.62.2, macOS 27.2.1). After `tab_show`, and when the extension reports an open approval page (`asking`), the server runs `open -b` with Dia's bundle ID. When no approval is left (`answered`) it brings back the app the user was in, unless they moved away from the approval page or `tab_show` ran in the meantime. `AGENT_IN_DIA_APP` changes the browser, and an empty value turns it off, as the tests do.
 - An unpacked extension keeps running its old code after its files change, while its pages are read from disk again: the popup compares the two versions and offers only the reload.
 - Loading an unpacked extension again from another folder keeps its data, but also its state: if it was turned off, it stays off (seen on Dia 1.63.0).

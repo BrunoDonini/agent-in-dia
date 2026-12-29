@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -240,6 +241,54 @@ try {
   assert.equal(pasted(), "mine");
   await s3.close();
   ok("what the user copies in the meantime stays");
+
+  // ---------------------------------------------------------------- sessions that do not use Dia
+  const taken = async () => (await Promise.all(PORTS.map((p) => fetch(`http://127.0.0.1:${p}/`).then((r) => r.status === 426, () => false)))).filter(Boolean).length;
+  const sessions = async () => (await send(ui, { type: "state" })).sessions;
+  const idle = { AGENT_IN_DIA_IDLE: "3000" };
+  const busy = await startSession({ AGENT_IN_DIA_LABEL: "busy" });
+  const quiet = await Promise.all(["q1", "q2", "q3", "q4"].map((l) => startSession({ ...idle, AGENT_IN_DIA_LABEL: l })));
+  assert.equal(await taken(), 5);
+  const late = await startSession({ AGENT_IN_DIA_LABEL: "late" });
+  let q = await status(late);
+  assert.equal(q.state, "no free port");
+  assert.match(q.advice, /try again later/);
+  ok("all ports taken: reported, with what to do");
+  await until("ports given back", async () => (await taken()) === 1);
+  assert.equal((await status(busy)).connected, true);
+  assert.equal((await status(late)).connected, true);
+  ok("sessions that do not use Dia give their port back, and one that found none gets it");
+  assert.match(await tool(quiet[0], "tabs_list"), /\[\]/);
+  assert.ok((await sessions()).some((c) => c.label.startsWith("q1 ")));
+  await until("port given back again", async () => (await taken()) === 2);
+  ok("the next use takes a port again, and gives it back later");
+
+  const web = createServer((_, r) => (r.setHeader("content-type", "text/html"), r.end("<title>Page</title>")));
+  await new Promise((r) => web.listen(0, r));
+  const site = `http://127.0.0.1:${web.address().port}`;
+  const own = await ctx.newPage();
+  await own.goto(site);
+  const tabId = await ui.evaluate(async (url) => (await chrome.tabs.query({ url: `${url}/*` }))[0].id, site.replace(/:\d+$/, ""));
+  assert.equal((await status(quiet[1])).connected, true);
+  const { sid } = (await sessions()).find((c) => c.label.startsWith("q2 "));
+  await send(ui, { type: "share", tabId, sid, origin: site });
+  await sleep(8000);
+  assert.ok((await sessions()).some((c) => c.sid === sid));
+  await send(ui, { type: "unshare", tabId });
+  await until("port given back without the tab", async () => (await taken()) === 2);
+  ok("a session with a tab keeps its port");
+
+  await send(ui, { type: "decide", sid: "x", origin: site, decision: "always" });
+  const app = await Promise.all([1, 2].map(() => startSession({ ...idle, AGENT_IN_DIA_LABEL: "app", AGENT_IN_DIA_SESSION: "parent" })));
+  const opened = JSON.parse(await tool(app[0], "tab_open", { url: site }));
+  await until("port of the unused server given back", async () => (await taken()) === 3);
+  await sleep(8000);
+  assert.equal(await taken(), 3);
+  assert.match(await tool(app[0], "tabs_list"), new RegExp(`${opened.tabId}`));
+  ok("the desktop app: only the server in use keeps its port");
+  await send(ui, { type: "forget", origin: site });
+  for (const c of [busy, late, ...quiet, ...app]) await c.close();
+  web.close();
 
   // ---------------------------------------------------------------- update
   const manager = await ctx.newPage();

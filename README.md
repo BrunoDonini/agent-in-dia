@@ -204,7 +204,7 @@ flowchart LR
   C <-->|Browser APIs| D[Approved tabs in Dia]
 ```
 
-Each Claude session starts its own server, up to five at once, with separate tabs and approvals. The desktop app counts as one session but takes two of the five places. The project collects no data: what Claude reads goes to Claude, through the app you already use.
+Each Claude session starts its own server, up to five at once, with separate tabs and approvals. A session that has no tabs and has not used Dia for 10 minutes frees its place and takes one again when you ask for Dia: until then the popup does not list it, and it asks again for the sites you allowed only for that session. The project collects no data: what Claude reads goes to Claude, through the app you already use.
 
 ## Limitations
 
