@@ -3,10 +3,10 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { WebSocket } from "ws";
+import { EXT } from "./isolated.mjs";
 
-const EXT = resolve("extension");
 const ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 const DEVTOOLS = "http://127.0.0.1:9555/json";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

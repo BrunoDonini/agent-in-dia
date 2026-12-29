@@ -27,7 +27,7 @@ CHROMIUM=/path/to/chromium npm run test:locales       # interface languages
 CHROMIUM=/path/to/chromium npm run test:setup         # installation, pairing, diagnosis
 ```
 
-`npm test` needs ports 17861-17865 free: close the Claude sessions that use the dia server first.
+The tests run while Claude sessions are open: `test/isolated.mjs` gives them a copy of the build on free ports. Load the extension and the server from there, never from `extension/` and `plugin/`.
 
 Branded Chrome ignores `--load-extension`: use Chromium or Chrome for Testing. After a build, reload the extension in `chrome://extensions`.
 

@@ -4,15 +4,15 @@ import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { chromium } from "playwright-core";
 import { WebSocket, WebSocketServer } from "ws";
+import { EXT, PORTS, SERVER } from "./isolated.mjs";
 
 const ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 const POPUP = `chrome-extension://${ID}/popup.html`;
-const SERVER = resolve("plugin/dist/server.mjs");
 const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version;
 const temp = (name) => mkdtempSync(join(tmpdir(), `${name}-`));
 const home = temp("agent-in-dia");
@@ -58,11 +58,11 @@ ok("no extension: not seen");
 /** An extension of another version, played by the test. */
 const fakeExtension = (version) =>
   new Promise((r) => {
-    const w = new WebSocket("ws://127.0.0.1:17861", { origin: `chrome-extension://${ID}` });
+    const w = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: `chrome-extension://${ID}` });
     w.on("open", () => w.send(JSON.stringify({ t: "hello", nonce: "n" })));
     w.on("message", (d) => {
       const m = JSON.parse(d);
-      if (m.t === "challenge") w.send(JSON.stringify({ t: "auth", mac: mac(`client:17861:${m.nonce}:n`), browser: "fake", version }));
+      if (m.t === "challenge") w.send(JSON.stringify({ t: "auth", mac: mac(`client:${PORTS[0]}:${m.nonce}:n`), browser: "fake", version }));
       if (m.t === "ready") r(w);
     });
   });
@@ -79,7 +79,7 @@ for (const [version, expected] of [[undefined, /extension is older/], ["99.0.0",
 }
 ok("an older or newer extension connects, and the difference is reported");
 
-const stray = new WebSocket("ws://127.0.0.1:17861", { origin: "https://evil.example" });
+const stray = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: "https://evil.example" });
 await new Promise((r) => stray.on("error", r));
 assert.equal((await status(s1)).state, "not seen");
 ok("a refused origin does not change the diagnosis");
@@ -94,7 +94,7 @@ assert.match(guide, /Load unpacked/);
 assert.match(guide, /turn it on/);
 assert.equal(readFileSync(clipboard, "utf8"), folder);
 writeFileSync(clipboard, "");
-assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync("extension", { recursive: true }).sort());
+assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync(EXT, { recursive: true }).sort());
 ok("no extension: connect prepares its folder, which no session creates by itself");
 
 const restart = async () => (await startSession()).close();
@@ -107,12 +107,12 @@ ok("a newer folder is left alone");
 setVersion(folder, "0.0.1");
 await Promise.all([restart(), restart(), restart()]);
 assert.equal(versionOf(folder), VERSION);
-assert.deepEqual(readFileSync(join(folder, "popup.js")), readFileSync("extension/popup.js"));
+assert.deepEqual(readFileSync(join(folder, "popup.js")), readFileSync(join(EXT, "popup.js")));
 assert.ok(!existsSync(join(home, "extension.lock")));
 ok("an older folder is updated by the next session, also when several start together");
 
 const linked = temp("linked");
-cpSync("extension", join(linked, "mine"), { recursive: true });
+cpSync(EXT, join(linked, "mine"), { recursive: true });
 setVersion(join(linked, "mine"), "0.0.1");
 symlinkSync(join(linked, "mine"), join(linked, "extension"));
 const s0 = await startSession({ AGENT_IN_DIA_HOME: linked });
@@ -165,11 +165,11 @@ try {
   ok("doctor: wrong token, missing file, double registration, same name in two scopes, unreadable settings, all well");
 
   // A server that knows the token but, like 0.1.0, not the versions.
-  const old = new WebSocketServer({ host: "127.0.0.1", port: 17865 });
+  const old = new WebSocketServer({ host: "127.0.0.1", port: PORTS[4] });
   old.on("connection", (w) =>
     w.on("message", (raw) => {
       const m = JSON.parse(raw);
-      if (m.t === "hello") w.send(JSON.stringify({ t: "challenge", nonce: "s", mac: mac(`server:17865:${m.nonce}:s`), sid: "old", label: "old" }));
+      if (m.t === "hello") w.send(JSON.stringify({ t: "challenge", nonce: "s", mac: mac(`server:${PORTS[4]}:${m.nonce}:s`), sid: "old", label: "old" }));
       if (m.t === "auth") w.send(JSON.stringify({ t: "ready" }));
     }),
   );

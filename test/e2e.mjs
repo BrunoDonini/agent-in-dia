@@ -9,24 +9,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { chromium } from "playwright-core";
 import { WebSocket, WebSocketServer } from "ws";
+import { EXT, PORTS, SERVER } from "./isolated.mjs";
 
-const EXT = resolve("extension");
 const OVERLAY = resolve("test/fixtures/overlay");
 const ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 // Without AGENT_IN_DIA_APP, tab_show and the approval requests would bring the user's own Dia to the front.
 const env = { ...process.env, AGENT_IN_DIA_APP: "", AGENT_IN_DIA_HOME: mkdtempSync(join(tmpdir(), "agent-in-dia-")) };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// The extension under test talks to every server on these ports, including the one of any open Claude session.
-for (let p = 17861; p <= 17865; p++) {
-  const busy = await new Promise((r) => {
-    const w = new WebSocket(`ws://127.0.0.1:${p}`);
-    w.on("open", () => (w.close(), r(true)));
-    w.on("unexpected-response", () => r(true));
-    w.on("error", () => r(false));
-  });
-  if (busy) throw new Error(`Port ${p} is in use, probably by a Claude session with the dia server: close it, then run the tests.`);
-}
 
 const pages = {
   "/": `<!doctype html><title>Test</title><h1>Form</h1>
@@ -59,7 +48,7 @@ const B = `http://localhost:${port}/`;
 
 const startSession = async (project, extra = {}) => {
   const c = new Client({ name: "test", version: "1" });
-  await c.connect(new StdioClientTransport({ command: "node", args: ["plugin/dist/server.mjs"], env: { ...env, CLAUDE_PROJECT_DIR: `/tmp/${project}`, ...extra }, stderr: "ignore" }));
+  await c.connect(new StdioClientTransport({ command: "node", args: [SERVER], env: { ...env, CLAUDE_PROJECT_DIR: `/tmp/${project}`, ...extra }, stderr: "ignore" }));
   return c;
 };
 const c1 = await startSession("first");
@@ -102,14 +91,14 @@ try {
 
   // Attacks on the socket
   const outcome = await new Promise((r) => {
-    const w = new WebSocket("ws://127.0.0.1:17861", { origin: "https://evil.example" });
+    const w = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: "https://evil.example" });
     w.on("error", () => r("refused"));
     w.on("open", () => r("open"));
   });
   assert.equal(outcome, "refused");
   ok("web origin refused");
   const code = await new Promise((r) => {
-    const w = new WebSocket("ws://127.0.0.1:17861", { origin: `chrome-extension://${ID}` });
+    const w = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: `chrome-extension://${ID}` });
     w.on("open", () => w.send(JSON.stringify({ t: "hello", nonce: "x" })));
     w.on("message", () => w.send(JSON.stringify({ t: "auth", mac: "0".repeat(64), browser: "x" })));
     w.on("close", r);
@@ -118,7 +107,7 @@ try {
   ok("local process without the token refused");
   let leaked = false;
   let contacted = false;
-  const fake = new WebSocketServer({ host: "127.0.0.1", port: 17865 });
+  const fake = new WebSocketServer({ host: "127.0.0.1", port: PORTS[4] });
   fake.on("connection", (w) =>
     w.on("message", (d) => {
       if (JSON.parse(d).t !== "hello") return void (leaked = true);
@@ -131,9 +120,9 @@ try {
   // Knows no token either, but gets a valid proof by passing the extension's nonce on to the real server.
   let relayed = false;
   const conceded = [];
-  const relay = new WebSocketServer({ host: "127.0.0.1", port: 17864 });
+  const relay = new WebSocketServer({ host: "127.0.0.1", port: PORTS[3] });
   relay.on("connection", (w) => {
-    const real = new WebSocket("ws://127.0.0.1:17861", { origin: `chrome-extension://${ID}` });
+    const real = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: `chrome-extension://${ID}` });
     real.on("error", () => {});
     real.on("message", (d) => {
       if (JSON.parse(d).t !== "challenge") return;
@@ -154,7 +143,7 @@ try {
   const ui = await ctx.newPage();
   await ui.goto(`chrome-extension://${ID}/popup.html`);
   const msg = (...a) => ui.evaluate((q) => chrome.i18n.getMessage(...q), a);
-  await ui.fill("#token", execFileSync("node", ["plugin/dist/server.mjs", "--print-token"], { env }).toString());
+  await ui.fill("#token", execFileSync("node", [SERVER, "--print-token"], { env }).toString());
   await sleep(1500);
   assert.equal((await json("status")).connected, true);
   ok("connected with the token");
