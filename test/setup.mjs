@@ -72,6 +72,8 @@ for (const [version, expected] of [[undefined, /extension is older/], ["99.0.0",
   assert.equal(s.connected, true);
   assert.equal(s.extension, version ?? null);
   expected ? assert.match(s.advice, expected) : assert.equal(s.advice, null);
+  // Two builds can have the same number: "0.1.0, not 0.1.0" explains nothing.
+  if (!version) assert.ok(!s.advice.includes(VERSION));
   w.close();
   await inState(s1, "not seen");
 }
@@ -87,7 +89,9 @@ const folder = join(home, "extension");
 const versionOf = (path) => JSON.parse(readFileSync(join(path, "manifest.json"), "utf8")).version;
 const setVersion = (path, v) => writeFileSync(join(path, "manifest.json"), readFileSync(join(path, "manifest.json"), "utf8").replace(/"version": "[^"]+"/, `"version": "${v}"`));
 assert.ok(!existsSync(folder));
-assert.match(await tool(s1, "connect"), /Load unpacked/);
+const guide = await tool(s1, "connect");
+assert.match(guide, /Load unpacked/);
+assert.match(guide, /turn it on/);
 assert.equal(readFileSync(clipboard, "utf8"), folder);
 writeFileSync(clipboard, "");
 assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync("extension", { recursive: true }).sort());
@@ -200,7 +204,7 @@ try {
   // Same as pasting: the value arrives in one step.
   await pair.fill("#token", pasted());
   const answer = await first;
-  assert.equal(answer, "Dia is connected.");
+  assert.equal(answer, "The user pasted the token and Dia is now connected.");
   assert.equal(pasted(), "");
   ok("connect: the page opens, pasting is enough, the clipboard is emptied");
 
@@ -213,7 +217,7 @@ try {
   await sleep(1500);
   assert.equal(await ui.evaluate(async () => (await chrome.storage.local.get("token")).token), "f".repeat(64));
   await pair.click("button.main");
-  assert.equal(await second, "Dia is connected.");
+  assert.match(await second, /now connected/);
   assert.equal(page().length, 1);
   ok("an existing token is replaced only after a click");
 

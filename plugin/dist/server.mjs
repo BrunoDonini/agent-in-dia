@@ -40862,7 +40862,7 @@ function advice(state = currentState()) {
   const change = `Ask Claude to connect Dia (connect tool), or run: node "${process.argv[1]}" --print-token | pbcopy, and paste the token in the extension's popup.`;
   switch (state) {
     case "connected":
-      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ?? "0.1.0"}, not ${VERSION}). If its popup offers an update, reload it there; otherwise update the folder it was loaded from.`;
+      if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ? `${ext.version}, not ${VERSION}` : "it comes from the first release, which does not tell its version"}). If its popup offers an update, reload it there; otherwise update the folder it was loaded from.`;
       return isOlder(VERSION, ext.version) ? `The server is older than the extension (${VERSION}, not ${ext.version}): update the plugin, the desktop extension or the repository, then restart Claude.` : null;
     case "no free port":
       return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a Claude session.`;
@@ -40975,8 +40975,8 @@ server.registerTool(
       if (!path) return text(advice());
       if (hasClipboard) copy(path);
       return text(
-        `The extension has not answered. If it is not installed yet, it is in this folder: ${path}
-Tell the user how to load it: in Dia open chrome://extensions, turn on Developer mode, choose Load unpacked and select that folder. ` + (hasClipboard ? "The path is on the clipboard and the folder is hidden, so in the file window: Cmd+Shift+G, Cmd+V, Enter. " : "") + "When it is loaded, use connect again."
+        `The extension has not answered. If Agent in Dia is already in chrome://extensions but turned off, the user only has to turn it on. If it is not installed yet, it is in this folder: ${path}
+Tell the user how to load it: in Dia open chrome://extensions, turn on Developer mode, choose Load unpacked and select that folder. ` + (hasClipboard ? "The path is on the clipboard and the folder is hidden, so in the file window: Cmd+Shift+G, Cmd+V, Enter. " : "") + "If it was turned off before, it stays off after loading: the user has to turn it on. Then use connect again."
       );
     }
     if (state === "no free port" || !hasClipboard) return text(advice());
@@ -40985,7 +40985,7 @@ Tell the user how to load it: in Dia open chrome://extensions, turn on Developer
     showBrowser();
     for (const end = Date.now() + 45e3; !ext && Date.now() < end; ) await sleep(200);
     pairing = false;
-    if (ext) return text(advice() ?? "Dia is connected.");
+    if (ext) return text(`The user pasted the token and Dia is now connected. ${advice() ?? ""}`.trim());
     return text(
       "The token is on the user's clipboard for two minutes. Tell the user to paste it (Cmd+V) in the Agent in Dia page in Dia; if that page is not open, it is behind the extension's icon. Then check with status. Do not read the clipboard or the token."
     );

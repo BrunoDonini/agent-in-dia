@@ -70,7 +70,8 @@ claude plugin install agent-in-dia --marketplace BrunoDonini/agent-in-dia
 **2. Connect Dia.** Start a new Claude Code session and write *"Connect Dia"*. The first time, Claude tells you how to load the extension:
 
 - in Dia open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**;
-- the folder is `~/.agent-in-dia/extension` and its path is already on your clipboard: press ⌘⇧G, ⌘V and Enter.
+- the folder is `~/.agent-in-dia/extension` and its path is already on your clipboard: press ⌘⇧G, ⌘V and Enter;
+- check that **Agent in Dia** is turned on: if it was off before, loading it again does not turn it on.
 
 **3. Pair it.** Write *"Connect Dia"* again: Claude copies the token without seeing it and Dia shows the page that takes it. Press ⌘V.
 
