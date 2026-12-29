@@ -66,7 +66,10 @@ const results = await evaluate(async (url) => {
     o.press = await limit(send("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse }).then(() => "ok"));
     o.release = await limit(send("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse }).then(() => "ok"));
     // Same limit as the extension: right after a freeze, a slow machine can need more than 3 s.
-    o.shot = await limit(send("Page.captureScreenshot", { format: "jpeg" }).then((r) => `ok ${r.data.length}`), wake ? 10000 : 3000);
+    const shoot = () => limit(send("Page.captureScreenshot", { format: "jpeg" }).then((r) => `ok ${r.data.length}`), wake ? 10000 : 3000);
+    o.shot = await shoot();
+    // The browser rarely loses a capture. Asking again is harmless, and the table shows it.
+    if (wake && o.shot === "failed: timeout") o.shot = `${await shoot()} (second try)`;
     const tab = await chrome.tabs.get(id);
     o.title = tab.title;
     o.active = tab.active;

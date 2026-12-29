@@ -281,15 +281,26 @@ try {
   await tool("tab_navigate", { tabId: id, to: `${A}login` });
   s = await read();
   const before = (await tool("console_logs", { tabId: id })).split("\n").length;
-  await ctx.pages().find((q) => q.url() === `${A}login`).focus("#u");
-  await sleep(500);
+  const login = ctx.pages().find((q) => q.url() === `${A}login`);
+  const openFrame = async () => {
+    await login.evaluate(() => document.activeElement.blur());
+    await login.focus("#u");
+    await sleep(500);
+  };
+  await openFrame();
   await assert.rejects(ui.evaluate((tabId) => chrome.debugger.sendCommand({ tabId }, "Page.enable"), id), /different extension|not attached/);
   ok("control: the frame of another extension blocks the debugger");
   assert.ok(isJpeg(await tool("screenshot", { tabId: id })));
   await tool("type_text", { tabId: id, ref: refOf(s, /"User"/), text: "ada" });
+  await openFrame();
   await tool("click", { tabId: id, ref: refOf(s, /"Sign in"/) });
   assert.match(await text(), /login:ada/);
   ok("screenshot, typing and click work despite the frame");
+  // Here the click itself opens the frame: depending on the moment, it completes or is reported as interrupted.
+  await tool("click", { tabId: id, ref: refOf(s, /"User"/) }).catch((e) => assert.match(e.message, /interrupted/));
+  assert.equal(await login.evaluate(() => document.activeElement.id), "u");
+  assert.ok(isJpeg(await tool("screenshot", { tabId: id })));
+  ok("click on a field that opens the frame: the field has the focus and the tab still works");
   await tool("type_text", { tabId: id, ref: refOf(s, /"Nickname"/), text: "yz", replace: false });
   assert.match(await read(), /"Nickname" value="xyz"/);
   ok("interrupted typing: confirmed by reading the field, text written once");

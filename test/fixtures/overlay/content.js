@@ -1,4 +1,4 @@
-// Behaves like a password manager: focusing a field opens a frame of this extension inside the page.
+// Behaves like a password manager: focusing a field, but not a button, opens a frame of this extension inside the page.
 // Fields marked data-overlay="input" open it while text is being inserted instead.
 let host;
 function open() {
@@ -11,7 +11,7 @@ function open() {
   document.body.append(host);
 }
 document.addEventListener("focusin", (e) => {
-  if (e.target.dataset.overlay !== "input") open();
+  if (e.target.matches("input:not([data-overlay=input])")) open();
 });
 document.addEventListener("input", (e) => {
   if (e.target.dataset.overlay !== "input") return;
