@@ -21,27 +21,38 @@ function button(text: string, run: () => unknown, cls = "", label = "") {
   };
   return b;
 }
-function tokenForm() {
+/** The user may have the wrong token on the clipboard, so an existing one is replaced only on request. */
+function tokenForm(replaces: boolean) {
   const f = el("form", "", "card");
   const i = el("input");
   i.type = "password";
   i.id = "token";
   i.placeholder = t("token");
   i.setAttribute("aria-label", t("token"));
-  const b = el("button", t("tokenSave"), "main");
+  const b = el("button", t(replaces ? "tokenReplace" : "tokenSave"), "main");
   f.append(el("p", t("tokenHint")), i, b);
   f.onsubmit = async (e) => {
     e.preventDefault();
     if (!i.value.trim()) return;
     b.disabled = true;
     await send({ type: "token", token: i.value });
+    // Connecting can take a few seconds.
+    for (let n = 0; n < 10; n++) {
+      const s = await send({ type: "state" });
+      if (s.authError || s.sessions.length) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
     await render();
+  };
+  i.oninput = () => {
+    if (!replaces && /^[0-9a-f]{64}$/.test(i.value.trim())) f.requestSubmit();
   };
   return f;
 }
 interface Session {
   sid: string;
   label: string;
+  outdated: "server" | "extension" | null;
   allowed: string[];
   denied: string[];
 }
@@ -79,7 +90,15 @@ function currentTab({ id: tabId, origin, controlled, sid }: { id: number; origin
   }
   return c;
 }
+/** After an update these pages are already new, while the background still runs the old code: only reloading makes sense. */
+function updateCard() {
+  const c = el("section", "", "card");
+  c.append(el("h2", t("updateReady")), el("p", t("updateText")), button(t("updateReload"), () => chrome.runtime.reload(), "main wide"));
+  return c;
+}
 async function render() {
+  const { version } = await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).json();
+  if (version !== chrome.runtime.getManifest().version) return app.replaceChildren(updateCard());
   const s = await send({ type: "state" });
   const sessions = s.sessions as Session[];
   const paired = s.hasToken && !s.authError;
@@ -87,9 +106,11 @@ async function render() {
   status.textContent = t(sessions.length ? "connected" : "notConnected");
   app.replaceChildren();
   if (s.authError) app.append(el("p", t("tokenWrong"), "bad"));
-  if (!paired) app.append(tokenForm());
+  if (!paired) app.append(tokenForm(s.hasToken));
   else if (!sessions.length) app.append(el("p", t("waiting"), "mut"));
   if (s.tab && (s.tab.controlled || sessions.length)) app.append(currentTab(s.tab, sessions));
+  if (sessions.some((q) => q.outdated === "extension")) app.append(el("p", t("extensionOld"), "note"));
+  for (const { label } of sessions.filter((q) => q.outdated === "server")) app.append(el("p", t("serverOld", label), "note"));
   for (const { sid, label, allowed, denied } of sessions) {
     const h = el("h2", "", "group");
     h.append(...sessionName(label));
@@ -101,5 +122,6 @@ async function render() {
   f.append(button(t("diagnostics"), () => chrome.tabs.create({ url: chrome.runtime.getURL("diag.html") })));
   if (paired) f.append(button(t("tokenChange"), async () => { await chrome.storage.local.remove("token"); }));
   app.append(f);
+  document.getElementById("token")?.focus();
 }
 void render();

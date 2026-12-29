@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ["test", "test:background", "test:locales"]
+        suite: ["test", "test:background", "test:locales", "test:setup"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,8 +71,9 @@ jobs:
           node-version: 24
       - run: npm install --global @anthropic-ai/claude-code@2.1.352
       - run: claude plugin validate .
-      - run: claude plugin marketplace add "$GITHUB_WORKSPACE"
-      - run: claude plugin install agent-in-dia@agent-in-dia
+      # The command of the README. Running it again must be harmless.
+      - run: claude plugin install agent-in-dia --marketplace "$GITHUB_WORKSPACE"
+      - run: claude plugin install agent-in-dia --marketplace "$GITHUB_WORKSPACE"
       # Claude Code starts no server in a folder nobody has trusted, and here nobody can answer its question.
       - name: Trust the checkout
         run: |

@@ -95,8 +95,8 @@ try {
     await chrome.developerPrivate.updateExtensionConfiguration({ extensionId, errorCollection: true });
   }, ID);
 
-  assert.equal((await c1.listTools()).tools.length, 15);
-  ok("15 tools exposed");
+  assert.equal((await c1.listTools()).tools.length, 16);
+  ok("16 tools exposed");
   assert.equal(statSync(join(env.AGENT_IN_DIA_HOME, "token")).mode & 0o777, 0o600);
   ok("token readable by its owner only");
 
@@ -155,7 +155,6 @@ try {
   await ui.goto(`chrome-extension://${ID}/popup.html`);
   const msg = (...a) => ui.evaluate((q) => chrome.i18n.getMessage(...q), a);
   await ui.fill("#token", execFileSync("node", ["plugin/dist/server.mjs", "--print-token"], { env }).toString());
-  await ui.click(`text=${await msg("tokenSave")}`);
   await sleep(1500);
   assert.equal((await json("status")).connected, true);
   ok("connected with the token");

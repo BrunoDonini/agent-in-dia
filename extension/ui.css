@@ -14,6 +14,7 @@ header{display:flex;align-items:center;gap:10px;margin-bottom:16px}header img{wi
 .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--wait)}.status.on::before{background:var(--ok)}.status.off::before{background:var(--bad)}
 .card{background:var(--card);border-radius:12px;padding:14px}.card h2{margin:0 0 2px;color:var(--mut)}
 .bad{color:var(--bad);margin-bottom:10px}
+.note{margin:12px 0 0;font-size:13px;color:var(--wait)}
 button{font:inherit;font-weight:500;padding:8px 14px;border:0;border-radius:9px;background:var(--card);color:var(--fg);cursor:pointer}
 button:hover{background:var(--hover)}
 .card button{background:var(--bg)}.card button:hover{background:var(--hover)}

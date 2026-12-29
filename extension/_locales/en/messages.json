@@ -9,10 +9,13 @@
     "message": "Token"
   },
   "tokenHint": {
-    "message": "Paste the server token (see the README)."
+    "message": "In Claude, ask to connect Dia: the token is copied for you. Then paste it here."
   },
   "tokenSave": {
     "message": "Save token"
+  },
+  "tokenReplace": {
+    "message": "Replace token"
   },
   "tokenChange": {
     "message": "Change token"
@@ -28,6 +31,21 @@
   },
   "waiting": {
     "message": "Waiting for a Claude session."
+  },
+  "extensionOld": {
+    "message": "This extension is older than Claude's server: update it."
+  },
+  "serverOld": {
+    "message": "The server of $1 is older than this extension: update it."
+  },
+  "updateReady": {
+    "message": "Update ready"
+  },
+  "updateText": {
+    "message": "Reload the extension to use it. Claude's tabs stay open and go back to you, and sites approved for one session ask again."
+  },
+  "updateReload": {
+    "message": "Reload"
   },
   "thisTab": {
     "message": "This tab"

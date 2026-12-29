@@ -14,9 +14,10 @@ export CHROMIUM=/path/to/chromium
 npm test                   # end to end
 npm run test:background    # background tabs
 npm run test:locales       # interface languages
+npm run test:setup         # installation, pairing and diagnosis
 ```
 
-`plugin/dist/server.mjs`, `plugin/THIRD_PARTY_LICENSES.txt` and `extension/*.js` are generated and committed, so that users can install without a build. Run the build and commit its output together with the sources.
+`plugin/dist/server.mjs`, `plugin/extension`, `plugin/THIRD_PARTY_LICENSES.txt` and `extension/*.js` are generated and committed, so that users can install without a build. Run the build and commit its output together with the sources.
 
 ## Rules that must hold
 
