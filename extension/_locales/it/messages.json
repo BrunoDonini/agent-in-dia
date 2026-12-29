@@ -9,10 +9,13 @@
     "message": "Token"
   },
   "tokenHint": {
-    "message": "Incolla il token del server (vedi il README)."
+    "message": "In Claude chiedi di collegare Dia: il token viene copiato per te. Poi incollalo qui."
   },
   "tokenSave": {
     "message": "Salva token"
+  },
+  "tokenReplace": {
+    "message": "Sostituisci token"
   },
   "tokenChange": {
     "message": "Cambia token"
@@ -28,6 +31,21 @@
   },
   "waiting": {
     "message": "In attesa di una sessione di Claude."
+  },
+  "extensionOld": {
+    "message": "Questa estensione è più vecchia del server di Claude: aggiornala."
+  },
+  "serverOld": {
+    "message": "Il server di $1 è più vecchio di questa estensione: aggiornalo."
+  },
+  "updateReady": {
+    "message": "Aggiornamento pronto"
+  },
+  "updateText": {
+    "message": "Ricarica l'estensione per usarlo. Le schede di Claude restano aperte e tornano a te, e i siti approvati per una sola sessione chiedono di nuovo."
+  },
+  "updateReload": {
+    "message": "Ricarica"
   },
   "thisTab": {
     "message": "Questa scheda"

@@ -1,4 +1,4 @@
-import { PORTS, clientProof, serverProof, type ToExtension, type ToServer } from "./protocol";
+import { PORTS, clientProof, isOlder, serverProof, type ToExtension, type ToServer } from "./protocol";
 import * as page from "./page";
 
 // ---------------------------------------------------------------- state
@@ -517,7 +517,7 @@ const tools: Record<string, (a: any, c: Ctx) => Promise<unknown>> = {
 
 // ---------------------------------------------------------------- connection to the MCP servers
 
-const conns = new Map<number, { ws: WebSocket; sid: string; label: string; ready: boolean }>();
+const conns = new Map<number, { ws: WebSocket; sid: string; label: string; ready: boolean; version?: string }>();
 /** The desktop app runs the server twice: both processes give the same session ID and count as one session. */
 const portsOf = (sid: string) => [...conns].filter(([, c]) => c.ready && c.sid === sid).map(([port]) => port);
 /** The port, also returned by the status tool, tells apart two sessions of the same project. */
@@ -575,18 +575,35 @@ async function listening(port: number) {
   return r?.status === 426;
 }
 
-async function connect(port: number, token: string) {
+let shown = 0;
+/**
+ * Brings up the page that takes the token. Any local process can ask for it, because nothing is proven before pairing:
+ * the page itself gives nothing away, and it comes up at most twice a minute.
+ */
+async function showPairing() {
+  if (Date.now() - shown < 30000) return;
+  shown = Date.now();
+  const url = chrome.runtime.getURL("popup.html");
+  const [open] = await chrome.tabs.query({ url });
+  const tab = open?.id !== undefined ? await chrome.tabs.update(open.id, { active: true }) : await chrome.tabs.create({ url });
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+}
+
+const OWN_VERSION = chrome.runtime.getManifest().version;
+
+async function connect(port: number, token: string | undefined) {
   if (conns.has(port) || probing.has(port)) return;
   probing.add(port);
   const found = await listening(port).finally(() => probing.delete(port));
   if (!found) return void rejected.delete(port);
   const ws = new WebSocket(`ws://127.0.0.1:${port}`);
-  const conn = { ws, sid: "", label: "", ready: false };
+  const conn: NonNullable<ReturnType<typeof conns.get>> = { ws, sid: "", label: "", ready: false };
   conns.set(port, conn);
   const send = (m: ToServer) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
   const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
   let sid = "";
-  ws.onopen = () => send({ t: "hello", nonce });
+  // Without a token there is nothing to prove: the server only learns that the extension is there, and closes.
+  ws.onopen = () => send({ t: "hello", nonce, ...(token ? {} : { unpaired: true }) });
   ws.onclose = () => {
     conns.delete(port);
     // Session over: the debugger and its banner leave its tabs, which stay open.
@@ -594,19 +611,25 @@ async function connect(port: number, token: string) {
   };
   ws.onmessage = async (ev) => {
     const m = JSON.parse(ev.data) as ToExtension;
+    if (!token) {
+      if (m.t === "pair") void showPairing();
+      return ws.close();
+    }
     if (m.t === "challenge" && !sid) {
       // The server must prove it knows the token too, or whoever holds the port could drive the browser.
       if (m.mac !== (await hmac(token, serverProof(port, nonce, m.nonce)))) {
         rejected.add(port);
+        if (m.pair) void showPairing();
         return ws.close();
       }
       sid = conn.sid = m.sid;
       conn.label = m.label;
-      return send({ t: "auth", mac: await hmac(token, clientProof(port, nonce, m.nonce)), browser: navigator.userAgent });
+      return send({ t: "auth", mac: await hmac(token, clientProof(port, nonce, m.nonce)), browser: navigator.userAgent, version: OWN_VERSION });
     }
     if (!sid) return ws.close();
     if (m.t === "ready") {
       conn.ready = true;
+      conn.version = m.version;
       rejected.delete(port);
     }
     if (m.t === "ping") send({ t: "pong" });
@@ -623,15 +646,23 @@ async function connect(port: number, token: string) {
     }
   };
 }
+/** The files on disk may be newer than the code that is running, which changes only when the user reloads the extension. */
+async function showUpdate() {
+  const { version } = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" }).then((r) => r.json());
+  await chrome.action.setBadgeText({ text: version === OWN_VERSION ? "" : "↑" });
+}
 async function connectAll() {
   await loaded;
   await sweep();
   const token = (await chrome.storage.local.get("token")).token as string | undefined;
-  if (token) for (const p of PORTS) void connect(p, token);
+  for (const p of PORTS) void connect(p, token);
 }
 
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(() => void connectAll());
+chrome.alarms.onAlarm.addListener(() => {
+  void showUpdate().catch(() => {});
+  void connectAll();
+});
 chrome.runtime.onStartup.addListener(() => void connectAll());
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void connectAll();
@@ -653,7 +684,7 @@ async function onUi(m: any) {
       return {
         hasToken: !!(await chrome.storage.local.get("token")).token,
         authError: rejected.size > 0 && ![...conns.values()].some((c) => c.ready),
-        sessions: [...new Map([...conns.values()].filter((c) => c.ready).map((c) => [c.sid, c])).values()].map((c) => ({ sid: c.sid, label: labelOf(c), ...consentOf(c.sid) })),
+        sessions: [...new Map([...conns.values()].filter((c) => c.ready).map((c) => [c.sid, c])).values()].map((c) => ({ sid: c.sid, label: labelOf(c), outdated: isOlder(c.version, OWN_VERSION) ? "server" : isOlder(OWN_VERSION, c.version!) ? "extension" : null, ...consentOf(c.sid) })),
         always,
         tab: tab?.id !== undefined && /^https?:/.test(tab.url ?? "") ? { id: tab.id, origin: originOf(tab.url), controlled: controlled(tab.id), sid: S.owned[tab.id] ?? S.shared[tab.id] } : null,
       };

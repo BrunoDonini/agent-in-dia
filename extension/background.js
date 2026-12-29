@@ -2,6 +2,12 @@
 var PORTS = [17861, 17862, 17863, 17864, 17865];
 var serverProof = (port, extNonce, srvNonce) => `server:${port}:${extNonce}:${srvNonce}`;
 var clientProof = (port, extNonce, srvNonce) => `client:${port}:${srvNonce}:${extNonce}`;
+function isOlder(a, b) {
+  const parts = (v) => [0, 1, 2].map((i2) => Number(v.split(".")[i2] ?? 0));
+  const [x, y] = [parts(a ?? "0"), parts(b)];
+  const i = [0, 1, 2].find((n) => x[n] !== y[n]);
+  return i !== void 0 && x[i] < y[i];
+}
 
 // src/page.ts
 function readInteractive(origin) {
@@ -634,6 +640,16 @@ async function listening(port) {
   const r = await fetch(`http://127.0.0.1:${port}/`, { cache: "no-store", credentials: "omit", redirect: "manual", signal: AbortSignal.timeout(2e3) }).catch(() => null);
   return r?.status === 426;
 }
+var shown = 0;
+async function showPairing() {
+  if (Date.now() - shown < 3e4) return;
+  shown = Date.now();
+  const url = chrome.runtime.getURL("popup.html");
+  const [open] = await chrome.tabs.query({ url });
+  const tab = open?.id !== void 0 ? await chrome.tabs.update(open.id, { active: true }) : await chrome.tabs.create({ url });
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+}
+var OWN_VERSION = chrome.runtime.getManifest().version;
 async function connect(port, token) {
   if (conns.has(port) || probing.has(port)) return;
   probing.add(port);
@@ -645,7 +661,7 @@ async function connect(port, token) {
   const send = (m) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
   const nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
   let sid = "";
-  ws.onopen = () => send({ t: "hello", nonce });
+  ws.onopen = () => send({ t: "hello", nonce, ...token ? {} : { unpaired: true } });
   ws.onclose = () => {
     conns.delete(port);
     if (sid && !portsOf(sid).length) {
@@ -654,18 +670,24 @@ async function connect(port, token) {
   };
   ws.onmessage = async (ev) => {
     const m = JSON.parse(ev.data);
+    if (!token) {
+      if (m.t === "pair") void showPairing();
+      return ws.close();
+    }
     if (m.t === "challenge" && !sid) {
       if (m.mac !== await hmac(token, serverProof(port, nonce, m.nonce))) {
         rejected.add(port);
+        if (m.pair) void showPairing();
         return ws.close();
       }
       sid = conn.sid = m.sid;
       conn.label = m.label;
-      return send({ t: "auth", mac: await hmac(token, clientProof(port, nonce, m.nonce)), browser: navigator.userAgent });
+      return send({ t: "auth", mac: await hmac(token, clientProof(port, nonce, m.nonce)), browser: navigator.userAgent, version: OWN_VERSION });
     }
     if (!sid) return ws.close();
     if (m.t === "ready") {
       conn.ready = true;
+      conn.version = m.version;
       rejected.delete(port);
     }
     if (m.t === "ping") send({ t: "pong" });
@@ -682,14 +704,22 @@ async function connect(port, token) {
     }
   };
 }
+async function showUpdate() {
+  const { version } = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" }).then((r) => r.json());
+  await chrome.action.setBadgeText({ text: version === OWN_VERSION ? "" : "\u2191" });
+}
 async function connectAll() {
   await loaded;
   await sweep();
   const token = (await chrome.storage.local.get("token")).token;
-  if (token) for (const p of PORTS) void connect(p, token);
+  for (const p of PORTS) void connect(p, token);
 }
 chrome.alarms.create("connect", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(() => void connectAll());
+chrome.alarms.onAlarm.addListener(() => {
+  void showUpdate().catch(() => {
+  });
+  void connectAll();
+});
 chrome.runtime.onStartup.addListener(() => void connectAll());
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void connectAll();
@@ -707,7 +737,7 @@ async function onUi(m) {
       return {
         hasToken: !!(await chrome.storage.local.get("token")).token,
         authError: rejected.size > 0 && ![...conns.values()].some((c) => c.ready),
-        sessions: [...new Map([...conns.values()].filter((c) => c.ready).map((c) => [c.sid, c])).values()].map((c) => ({ sid: c.sid, label: labelOf(c), ...consentOf(c.sid) })),
+        sessions: [...new Map([...conns.values()].filter((c) => c.ready).map((c) => [c.sid, c])).values()].map((c) => ({ sid: c.sid, label: labelOf(c), outdated: isOlder(c.version, OWN_VERSION) ? "server" : isOlder(OWN_VERSION, c.version) ? "extension" : null, ...consentOf(c.sid) })),
         always,
         tab: tab?.id !== void 0 && /^https?:/.test(tab.url ?? "") ? { id: tab.id, origin: originOf(tab.url), controlled: controlled(tab.id), sid: S.owned[tab.id] ?? S.shared[tab.id] } : null
       };

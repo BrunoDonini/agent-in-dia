@@ -59,19 +59,36 @@ Claude works in background tabs, so you can keep browsing in the meantime. Ask t
 
 ## Quick start
 
-You need [Dia](https://www.diabrowser.com), Node 20 or later, and Claude Code or the Claude desktop app. There is nothing to build.
+You need [Dia](https://www.diabrowser.com), Node 20 or later, and Claude Code. For chats in the Claude desktop app, see [below](#claude-desktop-app).
 
-### Let Claude install it
+**1. Install the plugin**, for all your projects:
 
-Paste this into Claude Code. It does everything except the two steps inside Dia, which only you can do:
-
-```text
-Install Agent in Dia from https://github.com/BrunoDonini/agent-in-dia by following the "Step by step" section of its README.
-Clone it into ~/agent-in-dia and register the server for all my projects. Copy the token to my clipboard without printing or reading it.
-Then tell me how to load the extension in Dia and where to paste the token.
+```sh
+claude plugin install agent-in-dia --marketplace BrunoDonini/agent-in-dia
 ```
 
-### Step by step
+**2. Connect Dia.** Start a new Claude Code session and write *"Connect Dia"*. The first time, Claude tells you how to load the extension:
+
+- in Dia open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**;
+- the folder is `~/.agent-in-dia/extension` and its path is already on your clipboard: press ⌘⇧G, ⌘V and Enter;
+- check that **Agent in Dia** is turned on: if it was off before, loading it again does not turn it on.
+
+**3. Pair it.** Write *"Connect Dia"* again: Claude copies the token without seeing it and Dia shows the page that takes it. Press ⌘V.
+
+Now ask: *"Open example.com in Dia and tell me what it says."* Dia shows the approval page, you choose, and Claude goes on.
+
+Or let Claude Code do step 1 and guide you through the rest:
+
+```text
+Install Agent in Dia: run claude plugin install agent-in-dia --marketplace BrunoDonini/agent-in-dia
+Then tell me to start a new session and write "Connect Dia" there.
+```
+
+To share a tab you need the extension's icon: if it is hidden, look for **Pin Extensions** in Dia's extensions menu.
+
+### Step by step, from the repository
+
+Everything by hand, to see exactly what you install. There is nothing to build: the repository has the built files, and CI checks that they match the sources.
 
 **1. Get the project**, in a folder you will keep: Dia loads the extension from there.
 
@@ -88,51 +105,36 @@ cd agent-in-dia
 node plugin/dist/server.mjs --print-token | pbcopy
 ```
 
-If you closed that page, open it again from the extension's icon or from `chrome-extension://onogfjecbejkeccmflpmpdnhapbppfkp/popup.html`. If the icon is hidden, look for **Pin Extensions** in Dia's extensions menu: you also need it to share a tab.
+If you closed that page, open it again from the extension's icon or from `chrome-extension://onogfjecbejkeccmflpmpdnhapbppfkp/popup.html`.
 
-**4. Connect Claude Code**, for all your projects:
+**4. Connect Claude Code**, for all your projects. Use this instead of the plugin, not together with it:
 
 ```sh
 claude mcp add --scope user dia -- node "$PWD/plugin/dist/server.mjs"
 ```
 
-Start a new session and ask: *"Open example.com in Dia and tell me what it says."* Dia shows the approval page, you choose, and Claude goes on.
+### Claude desktop app
 
-<details>
-<summary><b>As a Claude Code plugin</b></summary>
+For chats in the app, download `agent-in-dia-<version>.mcpb` from the [latest release](https://github.com/BrunoDonini/agent-in-dia/releases/latest), or build it with `npm run mcpb`, and open it: the app shows **Agent in Dia** and installs it with one click. It runs on the Node.js that comes with the app. Then write *"Connect Dia"* in a chat and go on from step 2 above.
 
-<br>
-
-Use this instead of step 4, not together with it:
-
-```sh
-claude plugin marketplace add BrunoDonini/agent-in-dia
-claude plugin install agent-in-dia@agent-in-dia
-```
-
-Claude Code then names the server `plugin:agent-in-dia:dia` instead of `dia`.
-
-</details>
-
-<details>
-<summary><b>Claude desktop app</b></summary>
-
-<br>
-
-For chats in the app, use this instead of step 4. Download `agent-in-dia-<version>.mcpb` from the [latest release](https://github.com/BrunoDonini/agent-in-dia/releases/latest), or build it with `npm run mcpb`, and open it: the app shows **Agent in Dia** and installs it with one click. It runs on the Node.js that comes with the app.
-
-The Code tab of the app reads Claude Code's settings, so step 4 covers it.
-
-</details>
+The Code tab of the app reads Claude Code's settings, so the plugin covers it.
 
 <details>
 <summary><b>Something does not work</b></summary>
 
 <br>
 
-- **"The extension is not connected":** check that Dia is open and that the token is in the popup. After a session starts, connecting can take up to 30 seconds.
+Ask Claude *"What is the status of Dia?"*: the answer says what is wrong and what to do. From a terminal, in a clone of the repository:
+
+```sh
+node plugin/dist/server.mjs doctor
+```
+
+It checks Node, Dia, the registration in Claude Code, the token and the connection.
+
+- **The extension does not answer:** check that Dia is open. After a session starts, connecting can take up to 30 seconds.
 - **"Not allowed by enterprise policy":** your organization restricts MCP servers or plugins. Ask your administrator.
-- **The plugin is installed, but its server is missing from `claude mcp list`:** the same kind of policy can hide it without a message. Ask your administrator, or use step 4 if the policy allows a server named `dia`.
+- **The plugin is installed, but its server is missing from `claude mcp list`:** the same kind of policy can hide it without a message. Ask your administrator, or register the server from the repository if the policy allows one named `dia`.
 - **Anything else:** in the popup choose **Diagnostics**, then **Run**. It takes about a minute. Attach the report to your [issue](https://github.com/BrunoDonini/agent-in-dia/issues).
 
 </details>
@@ -142,7 +144,27 @@ The Code tab of the app reads Claude Code's settings, so step 4 covers it.
 
 <br>
 
-Run `git pull`, reload the extension from `chrome://extensions` and restart Claude. If you use the plugin, also run `claude plugin update agent-in-dia@agent-in-dia`; in the desktop app, install the new `.mcpb`. The token stays the same. Every [release](https://github.com/BrunoDonini/agent-in-dia/releases) also has the extension alone as a zip.
+1. Update the server:
+   - **Plugin:** `claude plugin update agent-in-dia@agent-in-dia`. To have it done for you, type `/plugin` in Claude Code, open **Marketplaces**, choose `agent-in-dia` and turn on auto-update.
+   - **Desktop app:** install the new `.mcpb`.
+   - **Repository:** `git pull`.
+2. Restart Claude.
+3. When the extension's icon shows **↑**, open it and press **Reload**. The new files are already in its folder, but they run only when you say so.
+
+The token and the sites you always allow stay.
+
+**From 0.1.0:** that version does not show the arrow, so this once reload the extension from `chrome://extensions`. To move from a clone to the plugin, run `claude mcp remove --scope user dia`, install the plugin, and load `~/.agent-in-dia/extension` with **Load unpacked**: it takes the place of the old one.
+
+</details>
+
+<details>
+<summary><b>Uninstalling</b></summary>
+
+<br>
+
+1. Remove the server: `claude plugin uninstall agent-in-dia@agent-in-dia`, or `claude mcp remove --scope user dia`, or remove the extension from the settings of the desktop app.
+2. Remove **Agent in Dia** from `chrome://extensions`.
+3. Delete the token and the extension's folder: `rm -r ~/.agent-in-dia`.
 
 </details>
 
@@ -153,7 +175,7 @@ Run `git pull`, reload the extension from `chrome://extensions` and restart Clau
 | Tabs | `tabs_list` `tab_open` `tab_navigate` `tab_show` `tab_close` |
 | Reading | `page_read` `wait_for` `screenshot` `console_logs` |
 | Actions | `click` `type_text` `select_option` `press_key` `scroll` |
-| Connection | `status` |
+| Connection | `connect` `status` |
 
 Clicks and keys are real browser input, not simulated page events, so sites react as they do to you.
 

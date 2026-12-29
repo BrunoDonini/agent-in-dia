@@ -24,4 +24,6 @@ These are documented choices, not vulnerabilities:
 - On an approved site the agent acts as you. Text on the page may try to mislead the model: page content is marked as untrusted, but that is not a guarantee.
 - Screenshots show everything visible on the page, including sensitive data.
 - Sensitive fields declared as plain text are not recognized.
-- A process running as your user can read the token file.
+- A process running as your user can read the token file, and can change the files of an unpacked extension, whether in a clone or in `~/.agent-in-dia/extension`. New files run only after the extension is reloaded.
+- While you pair, the token stays on the clipboard until the connection, for two minutes at most, and other apps can read it there. The server asks macOS to keep it off your other devices and marks it as concealed for clipboard managers, but not all of them respect that.
+- Before pairing nothing is proven: any local process can bring up the page that takes the token, but gets nothing from it.
