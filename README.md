@@ -153,7 +153,15 @@ It checks Node, Dia, the registration in Claude Code, the token and the connecti
 
 The token and the sites you always allow stay.
 
-**From 0.1.0:** that version does not show the arrow, so this once reload the extension from `chrome://extensions`. To move from a clone to the plugin, run `claude mcp remove --scope user dia`, install the plugin, and load `~/.agent-in-dia/extension` with **Load unpacked**: it takes the place of the old one.
+**From 0.1.0:** that version does not show the arrow, and the server does not update its folder. This once, run `git pull` in the clone you loaded the extension from, or replace the folder of the zip, then reload it in `chrome://extensions`.
+
+With the plugin or the desktop app, move the extension to the folder that the server keeps up to date, so that the next updates arrive with the arrow:
+
+1. In `chrome://extensions` turn off **Agent in Dia**, without removing it.
+2. Write *"Connect Dia"* and load the folder that Claude names with **Load unpacked**. It takes the place of the old one.
+3. Turn **Agent in Dia** on again.
+
+To replace a clone with the plugin, first run `claude mcp remove --scope user dia` and install the plugin, then start a new session and follow the same three steps.
 
 </details>
 
