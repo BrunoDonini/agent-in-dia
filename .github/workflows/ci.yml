@@ -71,9 +71,15 @@ jobs:
           node-version: 24
       - run: npm install --global @anthropic-ai/claude-code@2.1.352
       - run: claude plugin validate .
+      # The marketplace installs the last release: this copy of it installs the plugin of the checkout instead.
+      - name: Prepare a marketplace with the plugin of the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/checkout/.claude-plugin"
+          cp -r plugin "$RUNNER_TEMP/checkout/"
+          jq '.plugins[0].source = "./plugin"' .claude-plugin/marketplace.json > "$RUNNER_TEMP/checkout/.claude-plugin/marketplace.json"
       # The command of the README. Running it again must be harmless.
-      - run: claude plugin install agent-in-dia --marketplace "$GITHUB_WORKSPACE"
-      - run: claude plugin install agent-in-dia --marketplace "$GITHUB_WORKSPACE"
+      - run: claude plugin install agent-in-dia --marketplace "$RUNNER_TEMP/checkout"
+      - run: claude plugin install agent-in-dia --marketplace "$RUNNER_TEMP/checkout"
       # Claude Code starts no server in a folder nobody has trusted, and here nobody can answer its question.
       - name: Trust the checkout
         run: |
@@ -83,3 +89,14 @@ jobs:
         run: |
           claude mcp list | tee servers.txt
           grep -F "plugin:agent-in-dia:dia" servers.txt | grep -F "Connected"
+      # In a configuration of its own: the plugin of the checkout may have the same version and be in the cache.
+      - name: Check that the marketplace installs the release it names
+        env:
+          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/release
+        run: |
+          mkdir -p "$CLAUDE_CONFIG_DIR"
+          claude plugin install agent-in-dia --marketplace "$GITHUB_WORKSPACE"
+          claude plugin list --json > "$RUNNER_TEMP/plugins.json"
+          cat "$RUNNER_TEMP/plugins.json"
+          tag="$(jq -r '.plugins[0].source.ref' .claude-plugin/marketplace.json)"
+          jq -e --arg version "${tag#v}" 'any(.[]; .id == "agent-in-dia@agent-in-dia" and .version == $version)' "$RUNNER_TEMP/plugins.json"
