@@ -1,6 +1,6 @@
 export const EXTENSION_ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 export const PORTS = [17861, 17862, 17863, 17864, 17865];
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 // Mutual handshake: the token never travels over the socket. A proof is valid for one port only, or a process on another
 // port could get one from the real server and pass it on as its own.
