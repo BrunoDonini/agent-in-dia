@@ -10,7 +10,7 @@ Claude -stdio- MCP server (src/server.ts) -WebSocket 127.0.0.1:17861-17865- MV3 
 - `src/protocol.ts`: message types, ports, extension ID, handshake strings.
 - `src/popup.ts`, `src/approve.ts`, `src/diag.ts`: extension pages. They share `extension/ui.css`; `src/origin.ts` shows an origin with its scheme always visible. Their texts are in `extension/_locales`, read through `src/i18n.ts`; tool errors and the diagnostics report stay in English.
 - `src/doctor.ts`: the `doctor` command. `src/clipboard.ts`: the token on the clipboard while pairing. `src/extension-folder.ts`: the copy of the extension in `~/.agent-in-dia/extension`.
-- `plugin/`: the Claude Code plugin (manifest, `.mcp.json`, server, copy of the extension). `.claude-plugin/marketplace.json` lists it.
+- `plugin/`: the Claude Code plugin (manifest, `.mcp.json`, server, copy of the extension). `.claude-plugin/marketplace.json` lists it, pinned to the tag of the last release: `main` can hold changes not released yet. Move `ref` only after the new tag exists, or nobody can install.
 - The version is repeated in `package.json`, `package-lock.json`, `src/protocol.ts`, `extension/manifest.json` and `plugin/.claude-plugin/plugin.json`: keep them equal. `node scripts/version.mjs` checks it.
 - `assets/icon.svg` is the source of every icon: after a change run `CHROMIUM=/path/to/chromium node scripts/icons.mjs`.
 - `.github/workflows`: `ci.yml` runs every check; `release.yml` starts by hand from `main`, or on a `v*` tag, and leaves a draft release with the extension as a zip and the `.mcpb`. It never changes a release that exists: publishing a draft creates its tag, which starts it again. Listing drafts needs `contents: write`. Actions are pinned by commit SHA.

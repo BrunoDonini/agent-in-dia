@@ -5,7 +5,12 @@
   "plugins": [
     {
       "name": "agent-in-dia",
-      "source": "./plugin",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/BrunoDonini/agent-in-dia.git",
+        "path": "plugin",
+        "ref": "v0.2.0"
+      },
       "description": "Bring your own agent to the Dia browser, with your approval for every site"
     }
   ]
