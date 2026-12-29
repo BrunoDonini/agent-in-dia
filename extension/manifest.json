@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Agent in Dia",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "default_locale": "en",
   "description": "__MSG_extDescription__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl+MKSEHjzIEs9iz4LKP8vcx8DsZob6HFjjzeP63DxUDCg861Ww2ezjZg1H9A3OVDoN0d7gKqmNjCZHLpaiWAMPzn/3ONs8OoEuVQvrIt5wrEJJXhwxROtBlW6iU1RlnaRkbzYahGNkiHx0aJE/AAmwQu3+h2AkKBu6F9MbL9t16YihJNbEKopTy5p2tPPjow8KR+AYxu+StFkyslpU70TgtBrzK29X3o1g//Ub37ybVpqBh+IliCNUyZLM0Htt6apybc6kJgzRB02vUz2QmA/SPkIFpE7e08T7Bz/wNyOncfLk7de5uLWZkZmV651Ce3QugPJSI5fQCIizgywTLbxwIDAQAB",
