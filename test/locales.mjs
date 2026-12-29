@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { EXT } from "./isolated.mjs";
 
-const EXT = resolve("extension");
 const URL = "chrome-extension://onogfjecbejkeccmflpmpdnhapbppfkp";
 const locales = readdirSync(join(EXT, "_locales"));
 const messages = Object.fromEntries(locales.map((l) => [l, JSON.parse(readFileSync(join(EXT, "_locales", l, "messages.json")))]));

@@ -65,6 +65,9 @@ let failed: { why: "unpaired" | "wrong token"; at: number } | null = null;
 /** The next extension that cannot connect is asked to show the page that takes the token. */
 let pairing = false;
 let port: number | null = null;
+let sockets: WebSocketServer | null = null;
+/** When the extension was last lost. */
+let lostAt = 0;
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
 
@@ -130,6 +133,7 @@ function onConnection(ws: WebSocket, port: number) {
     }
     if (ext?.ws !== ws) return;
     ext = null;
+    lostAt = Date.now();
     for (const p of pending.values()) p.reject(new Error("The extension disconnected during the operation: check the page before trying again."));
     pending.clear();
   });
@@ -138,7 +142,7 @@ function onConnection(ws: WebSocket, port: number) {
 /** Each session takes the first free port; the extension tries them all. */
 async function listen() {
   for (const p of PORTS) {
-    const ok = await new Promise<boolean>((resolve) => {
+    const taken = await new Promise<WebSocketServer | null>((resolve) => {
       const wss = new WebSocketServer({
         host: "127.0.0.1",
         port: p,
@@ -146,19 +150,53 @@ async function listen() {
         // A web page can open sockets to localhost, but it cannot forge Origin.
         verifyClient: (i: { origin?: string }) => i.origin === `chrome-extension://${EXTENSION_ID}`,
       });
-      wss.once("listening", () => resolve(true));
+      wss.once("listening", () => resolve(wss));
       wss.once("error", (e) => {
         log(`port ${p}:`, e.message);
-        resolve(false);
+        resolve(null);
       });
       wss.on("connection", (ws) => onConnection(ws, p));
     });
-    if (ok) {
+    if (taken) {
       port = p;
-      return log(`listening on 127.0.0.1:${p}`);
+      sockets = taken;
+      log(`listening on 127.0.0.1:${p}`);
+      return;
     }
   }
   log("no free port");
+}
+
+/** Shorter in the tests. */
+const IDLE = Number(process.env.AGENT_IN_DIA_IDLE) || 600000;
+let lastUse = Date.now();
+let used = false;
+let taking: Promise<void> | null = null;
+/** Every use of Dia starts here. Returns true if there was no port: the extension needs time to find this server again. */
+async function wake() {
+  lastUse = Date.now();
+  used = true;
+  if (port !== null) return false;
+  await (taking ??= listen().finally(() => (taking = null)));
+  return true;
+}
+/**
+ * Gives the port back when the session does not use Dia, or a few open sessions would keep all of them. A session with
+ * tabs keeps it: a minute after losing the connection, the extension would give its tabs back to the user.
+ */
+async function release() {
+  if (port === null || pending.size || Date.now() - lastUse < IDLE) return;
+  const since = lastUse;
+  if (ext) {
+    const tabs = await request<{ shared: boolean }[]>(ext.ws, "tabs_list").catch(() => null);
+    // The desktop app starts two servers for one session: the tabs opened through the other one do not count.
+    if (!tabs || tabs.some((t) => used || t.shared) || lastUse !== since) return;
+  } else if (Date.now() - lostAt < 60000) return;
+  log(`not used for a while: port ${port} given back`);
+  const old = sockets!;
+  sockets = port = ext = failed = null;
+  old.close();
+  for (const ws of old.clients) ws.terminate();
 }
 
 type State = "connected" | "no free port" | "wrong token" | "unpaired" | "not seen";
@@ -175,7 +213,7 @@ function advice(state = currentState()): string | null {
       if (isOlder(ext?.version, VERSION)) return `The extension is older than the server (${ext?.version ? `${ext.version}, not ${VERSION}` : "it comes from the first release, which does not tell its version"}). If its popup offers an update, reload it there; otherwise update the folder it was loaded from.`;
       return isOlder(VERSION, ext!.version!) ? `The server is older than the extension (${VERSION}, not ${ext!.version}): update the plugin, the desktop extension or the repository, then restart Claude.` : null;
     case "no free port":
-      return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use: close a Claude session.`;
+      return `All ports ${PORTS[0]}-${PORTS.at(-1)} are in use by other Claude sessions. One that has no tabs and does not use Dia gives its port back after ${IDLE / 60000} minutes: try again later, or close one. Sessions started with version 0.2.0 or earlier keep it until they are closed.`;
     case "unpaired":
       return `The Agent in Dia extension is not connected: it is installed, but it has no token yet. ${change}`;
     case "wrong token":
@@ -190,12 +228,14 @@ async function settledState(ms = 35000): Promise<State> {
   for (;;) {
     const state = currentState();
     const waited = Date.now() - start;
+    lastUse = Date.now();
     // Another browser may have the extension too: the one that is paired gets the time to connect.
     if (state === "connected" || state === "no free port" || waited > ms || (state !== "not seen" && waited > 4000)) return state;
     await sleep(100);
   }
 }
 async function connected() {
+  await wake();
   if (!ext) await settledState();
   if (!ext) throw new Error(advice()!);
   return ext;
@@ -203,6 +243,9 @@ async function connected() {
 
 async function call<T>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
   const { ws } = await connected();
+  return request<T>(ws, tool, args).finally(() => (lastUse = Date.now()));
+}
+function request<T>(ws: WebSocket, tool: string, args: Record<string, unknown> = {}): Promise<T> {
   const id = nextId++;
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -286,9 +329,10 @@ const tabId = z.number().int().describe("ID returned by tab_open or tabs_list");
 const ref = z.string().regex(/^e\d+$/).describe("Reference from page_read, e.g. e12");
 const ro = { readOnlyHint: true };
 
-server.registerTool("status", { description: "State of the connection to Dia, and what to do if something is wrong", annotations: ro }, async () =>
-  json({ version: VERSION, port, connected: !!ext, state: currentState(), browser: ext?.browser ?? null, extension: ext?.version ?? null, advice: advice() }),
-);
+server.registerTool("status", { description: "State of the connection to Dia, and what to do if something is wrong", annotations: ro }, async () => {
+  if (await wake()) await settledState();
+  return json({ version: VERSION, port, connected: !!ext, state: currentState(), browser: ext?.browser ?? null, extension: ext?.version ?? null, advice: advice() });
+});
 server.registerTool(
   "connect",
   {
@@ -297,7 +341,7 @@ server.registerTool(
       "If the extension is not installed, it says how to load it. Otherwise it copies the token to the user's clipboard and brings up the page in Dia where the user pastes it. The token is never returned.",
   },
   async () => {
-    const state = await settledState(10000);
+    const state = await settledState((await wake()) ? 35000 : 10000);
     if (state === "connected") return text(advice() ?? "Dia is connected.");
     if (state === "not seen") {
       if (BROWSER && (await browserState(BROWSER)) === "closed") return text("Dia is closed. Ask the user to open it, then use connect again.");
@@ -383,4 +427,5 @@ process.stdin.on("close", () => process.exit(0));
 
 await listen();
 if (DOCTOR) process.exit(await runDoctor({ port, tokenFile: TOKEN_FILE, browser: BROWSER, settledState, advice: () => advice() }));
+setInterval(() => void release(), Math.min(IDLE / 2, 30000));
 await server.connect(new StdioServerTransport());

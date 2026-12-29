@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { chromium } from "playwright-core";
 import { WebSocket, WebSocketServer } from "ws";
+import { EXT, PORTS, SERVER } from "./isolated.mjs";
 
 const ID = "onogfjecbejkeccmflpmpdnhapbppfkp";
 const POPUP = `chrome-extension://${ID}/popup.html`;
-const SERVER = resolve("plugin/dist/server.mjs");
 const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version;
 const temp = (name) => mkdtempSync(join(tmpdir(), `${name}-`));
 const home = temp("agent-in-dia");
@@ -58,11 +59,11 @@ ok("no extension: not seen");
 /** An extension of another version, played by the test. */
 const fakeExtension = (version) =>
   new Promise((r) => {
-    const w = new WebSocket("ws://127.0.0.1:17861", { origin: `chrome-extension://${ID}` });
+    const w = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: `chrome-extension://${ID}` });
     w.on("open", () => w.send(JSON.stringify({ t: "hello", nonce: "n" })));
     w.on("message", (d) => {
       const m = JSON.parse(d);
-      if (m.t === "challenge") w.send(JSON.stringify({ t: "auth", mac: mac(`client:17861:${m.nonce}:n`), browser: "fake", version }));
+      if (m.t === "challenge") w.send(JSON.stringify({ t: "auth", mac: mac(`client:${PORTS[0]}:${m.nonce}:n`), browser: "fake", version }));
       if (m.t === "ready") r(w);
     });
   });
@@ -79,7 +80,7 @@ for (const [version, expected] of [[undefined, /extension is older/], ["99.0.0",
 }
 ok("an older or newer extension connects, and the difference is reported");
 
-const stray = new WebSocket("ws://127.0.0.1:17861", { origin: "https://evil.example" });
+const stray = new WebSocket(`ws://127.0.0.1:${PORTS[0]}`, { origin: "https://evil.example" });
 await new Promise((r) => stray.on("error", r));
 assert.equal((await status(s1)).state, "not seen");
 ok("a refused origin does not change the diagnosis");
@@ -94,7 +95,7 @@ assert.match(guide, /Load unpacked/);
 assert.match(guide, /turn it on/);
 assert.equal(readFileSync(clipboard, "utf8"), folder);
 writeFileSync(clipboard, "");
-assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync("extension", { recursive: true }).sort());
+assert.deepEqual(readdirSync(folder, { recursive: true }).sort(), readdirSync(EXT, { recursive: true }).sort());
 ok("no extension: connect prepares its folder, which no session creates by itself");
 
 const restart = async () => (await startSession()).close();
@@ -107,12 +108,12 @@ ok("a newer folder is left alone");
 setVersion(folder, "0.0.1");
 await Promise.all([restart(), restart(), restart()]);
 assert.equal(versionOf(folder), VERSION);
-assert.deepEqual(readFileSync(join(folder, "popup.js")), readFileSync("extension/popup.js"));
+assert.deepEqual(readFileSync(join(folder, "popup.js")), readFileSync(join(EXT, "popup.js")));
 assert.ok(!existsSync(join(home, "extension.lock")));
 ok("an older folder is updated by the next session, also when several start together");
 
 const linked = temp("linked");
-cpSync("extension", join(linked, "mine"), { recursive: true });
+cpSync(EXT, join(linked, "mine"), { recursive: true });
 setVersion(join(linked, "mine"), "0.0.1");
 symlinkSync(join(linked, "mine"), join(linked, "extension"));
 const s0 = await startSession({ AGENT_IN_DIA_HOME: linked });
@@ -165,11 +166,11 @@ try {
   ok("doctor: wrong token, missing file, double registration, same name in two scopes, unreadable settings, all well");
 
   // A server that knows the token but, like 0.1.0, not the versions.
-  const old = new WebSocketServer({ host: "127.0.0.1", port: 17865 });
+  const old = new WebSocketServer({ host: "127.0.0.1", port: PORTS[4] });
   old.on("connection", (w) =>
     w.on("message", (raw) => {
       const m = JSON.parse(raw);
-      if (m.t === "hello") w.send(JSON.stringify({ t: "challenge", nonce: "s", mac: mac(`server:17865:${m.nonce}:s`), sid: "old", label: "old" }));
+      if (m.t === "hello") w.send(JSON.stringify({ t: "challenge", nonce: "s", mac: mac(`server:${PORTS[4]}:${m.nonce}:s`), sid: "old", label: "old" }));
       if (m.t === "auth") w.send(JSON.stringify({ t: "ready" }));
     }),
   );
@@ -240,6 +241,54 @@ try {
   assert.equal(pasted(), "mine");
   await s3.close();
   ok("what the user copies in the meantime stays");
+
+  // ---------------------------------------------------------------- sessions that do not use Dia
+  const taken = async () => (await Promise.all(PORTS.map((p) => fetch(`http://127.0.0.1:${p}/`).then((r) => r.status === 426, () => false)))).filter(Boolean).length;
+  const sessions = async () => (await send(ui, { type: "state" })).sessions;
+  const idle = { AGENT_IN_DIA_IDLE: "3000" };
+  const busy = await startSession({ AGENT_IN_DIA_LABEL: "busy" });
+  const quiet = await Promise.all(["q1", "q2", "q3", "q4"].map((l) => startSession({ ...idle, AGENT_IN_DIA_LABEL: l })));
+  assert.equal(await taken(), 5);
+  const late = await startSession({ AGENT_IN_DIA_LABEL: "late" });
+  let q = await status(late);
+  assert.equal(q.state, "no free port");
+  assert.match(q.advice, /try again later/);
+  ok("all ports taken: reported, with what to do");
+  await until("ports given back", async () => (await taken()) === 1);
+  assert.equal((await status(busy)).connected, true);
+  assert.equal((await status(late)).connected, true);
+  ok("sessions that do not use Dia give their port back, and one that found none gets it");
+  assert.match(await tool(quiet[0], "tabs_list"), /\[\]/);
+  assert.ok((await sessions()).some((c) => c.label.startsWith("q1 ")));
+  await until("port given back again", async () => (await taken()) === 2);
+  ok("the next use takes a port again, and gives it back later");
+
+  const web = createServer((_, r) => (r.setHeader("content-type", "text/html"), r.end("<title>Page</title>")));
+  await new Promise((r) => web.listen(0, r));
+  const site = `http://127.0.0.1:${web.address().port}`;
+  const own = await ctx.newPage();
+  await own.goto(site);
+  const tabId = await ui.evaluate(async (url) => (await chrome.tabs.query({ url: `${url}/*` }))[0].id, site.replace(/:\d+$/, ""));
+  assert.equal((await status(quiet[1])).connected, true);
+  const { sid } = (await sessions()).find((c) => c.label.startsWith("q2 "));
+  await send(ui, { type: "share", tabId, sid, origin: site });
+  await sleep(8000);
+  assert.ok((await sessions()).some((c) => c.sid === sid));
+  await send(ui, { type: "unshare", tabId });
+  await until("port given back without the tab", async () => (await taken()) === 2);
+  ok("a session with a tab keeps its port");
+
+  await send(ui, { type: "decide", sid: "x", origin: site, decision: "always" });
+  const app = await Promise.all([1, 2].map(() => startSession({ ...idle, AGENT_IN_DIA_LABEL: "app", AGENT_IN_DIA_SESSION: "parent" })));
+  const opened = JSON.parse(await tool(app[0], "tab_open", { url: site }));
+  await until("port of the unused server given back", async () => (await taken()) === 3);
+  await sleep(8000);
+  assert.equal(await taken(), 3);
+  assert.match(await tool(app[0], "tabs_list"), new RegExp(`${opened.tabId}`));
+  ok("the desktop app: only the server in use keeps its port");
+  await send(ui, { type: "forget", origin: site });
+  for (const c of [busy, late, ...quiet, ...app]) await c.close();
+  web.close();
 
   // ---------------------------------------------------------------- update
   const manager = await ctx.newPage();
