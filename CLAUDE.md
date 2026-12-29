@@ -13,7 +13,7 @@ Claude -stdio- MCP server (src/server.ts) -WebSocket 127.0.0.1:17861-17865- MV3 
 - `plugin/`: the Claude Code plugin (manifest, `.mcp.json`, server, copy of the extension). `.claude-plugin/marketplace.json` lists it.
 - The version is repeated in `package.json`, `package-lock.json`, `src/protocol.ts`, `extension/manifest.json` and `plugin/.claude-plugin/plugin.json`: keep them equal. `node scripts/version.mjs` checks it.
 - `assets/icon.svg` is the source of every icon: after a change run `CHROMIUM=/path/to/chromium node scripts/icons.mjs`.
-- `.github/workflows`: `ci.yml` runs every check; `release.yml` runs on a `v*` tag and leaves a draft release with the extension as a zip. Actions are pinned by commit SHA.
+- `.github/workflows`: `ci.yml` runs every check; `release.yml` starts by hand from `main`, or on a `v*` tag, and leaves a draft release with the extension as a zip and the `.mcpb`. It never changes a release that exists: publishing a draft creates its tag, which starts it again. Listing drafts needs `contents: write`. Actions are pinned by commit SHA.
 - `npm run mcpb` packs the server as `agent-in-dia-<version>.mcpb` for the Claude desktop app. The tools in its manifest come from the running server.
 - `plugin/dist/server.mjs`, `plugin/extension`, `plugin/THIRD_PARTY_LICENSES.txt` and `extension/*.js` are build output and are committed, so the plugin installs without a build step.
 
